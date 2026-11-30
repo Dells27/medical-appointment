@@ -23,7 +23,6 @@ export default function DoctorProfileForm({ profile }: { profile?: Doctor }) {
   const [specialty, setSpecialty] = useState(profile?.specialty ?? "");
   const [licenseNumber, setLicenseNumber] = useState(profile?.licenseNumber ?? "");
   const [bio, setBio] = useState(profile?.bio ?? "");
-  const [photoUrl, setPhotoUrl] = useState(profile?.photoUrl ?? "");
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -32,7 +31,6 @@ export default function DoctorProfileForm({ profile }: { profile?: Doctor }) {
             name: name.trim(),
             specialty: specialty.trim(),
             bio: bio.trim() || undefined,
-            photoUrl: photoUrl.trim() || undefined,
           })
         : createDoctorProfile({
             name: name.trim(),
@@ -95,28 +93,16 @@ export default function DoctorProfileForm({ profile }: { profile?: Doctor }) {
           </div>
 
           {isEdit && (
-            <>
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="bio">About you</Label>
-                <Textarea
-                  id="bio"
-                  rows={4}
-                  placeholder="Experience, approach, languages spoken..."
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="photo">Photo URL (optional)</Label>
-                <Input
-                  id="photo"
-                  type="url"
-                  placeholder="https://..."
-                  value={photoUrl}
-                  onChange={(e) => setPhotoUrl(e.target.value)}
-                />
-              </div>
-            </>
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="bio">About you</Label>
+              <Textarea
+                id="bio"
+                rows={4}
+                placeholder="Experience, approach, languages spoken..."
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+              />
+            </div>
           )}
 
           {mutation.error && (

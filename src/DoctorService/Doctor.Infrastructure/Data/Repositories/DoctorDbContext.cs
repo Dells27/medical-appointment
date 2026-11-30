@@ -27,7 +27,6 @@ namespace DoctorService.Infrastructure.Data.Repositories
                 entity.Property(d => d.Email).HasColumnName("email").IsRequired().HasMaxLength(255);
                 entity.Property(d => d.Specialty).HasColumnName("specialty").IsRequired().HasMaxLength(100);
                 entity.Property(d => d.LicenseNumber).HasColumnName("license_number").IsRequired().HasMaxLength(50);
-                entity.Property(d => d.PhotoUrl).HasColumnName("photo_url");
                 entity.Property(d => d.Bio).HasColumnName("bio");
                 entity.Property(d => d.IsActive).HasColumnName("is_active");
                 entity.Property(d => d.CreatedAt).HasColumnName("created_at");

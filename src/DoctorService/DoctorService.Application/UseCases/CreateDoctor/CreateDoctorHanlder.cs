@@ -42,7 +42,6 @@ namespace DoctorService.Application.UseCases.CreateDoctor
                 Email = doctor.Email,
                 Specialty = doctor.Specialty,
                 LicenseNumber = doctor.LicenseNumber,
-                PhotoUrl= doctor.PhotoUrl,
                 Bio= doctor.Bio,
                 Schedules = MapSchedules(doctor),
             };
@@ -55,7 +54,6 @@ namespace DoctorService.Application.UseCases.CreateDoctor
                 UserId = doctor.UserId,
                 Name = doctor.Name,
                 Specialty = doctor.Specialty,
-                PhotoUrl = doctor.PhotoUrl,
                 Bio = doctor.Bio,
                 Schedules = MapSchedules(doctor),
             };

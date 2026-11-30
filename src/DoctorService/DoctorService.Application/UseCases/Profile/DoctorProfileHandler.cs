@@ -26,7 +26,7 @@ public class DoctorProfileHandler
     public async Task<DoctorResponse> UpdateMine(Guid userId, UpdateDoctorRequest request)
     {
         var doctor = await GetDoctorOrThrow(userId);
-        doctor.UpdateProfile(request.name, request.Specialty, request.Bio, request.PhotoUrl);
+        doctor.UpdateProfile(request.name, request.Specialty, request.Bio);
         await _repository.SaveChangesAsync();
         return CreateDoctorHanlder.MapToResponse(doctor);
     }

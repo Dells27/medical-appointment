@@ -93,10 +93,6 @@ namespace DoctorService.Infrastructure.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("Name");
 
-                    b.Property<string>("PhotoUrl")
-                        .HasColumnType("text")
-                        .HasColumnName("photo_url");
-
                     b.Property<string>("Specialty")
                         .IsRequired()
                         .HasMaxLength(100)

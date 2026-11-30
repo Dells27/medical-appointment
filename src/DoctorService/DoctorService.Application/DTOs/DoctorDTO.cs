@@ -19,7 +19,6 @@ public class UpdateDoctorRequest
     public string name { get; set; } = string.Empty;
     public string Specialty { get; set; } = string.Empty;
     public string? Bio {  get; set; }
-    public string? PhotoUrl { get; set; }
 }
 
 // One block of weekly working hours
@@ -54,7 +53,6 @@ public class DoctorResponse
     public string Email { get; set; } = string.Empty;
     public string Specialty { get; set; } = string.Empty;
     public string LicenseNumber { get; set; } = string.Empty;
-    public string? PhotoUrl {get; set;}
     public string? Bio { get; set; }
     public List<ScheduleResponse> Schedules { get; set; } = new();
 }
@@ -65,7 +63,6 @@ public class PublicDoctorResponse
     public Guid UserId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string Specialty { get; set; } = string.Empty;
-    public string? PhotoUrl { get; set; }
     public string? Bio { get; set; }
     public List<ScheduleResponse> Schedules { get; set; } = new();
 }

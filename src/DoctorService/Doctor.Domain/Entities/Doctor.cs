@@ -9,7 +9,6 @@ public class Doctor
     public string Email { get; private set; } = null!;
     public string Specialty { get; private set; } = null!;
     public string LicenseNumber { get; private set; } = null!;
-    public string? PhotoUrl { get; private set; }
     public string? Bio { get; private set; }
     public bool IsActive { get; private set; }
     public DateTime CreatedAt { get; private set; }
@@ -44,7 +43,7 @@ public class Doctor
     }
 
 
-    public void UpdateProfile (string name, string specialty, string? bio, string? photoURL)
+    public void UpdateProfile (string name, string specialty, string? bio)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Name is required");
@@ -53,9 +52,7 @@ public class Doctor
 
         Name = name.Trim();
         Specialty = specialty.Trim();
-        Bio = string.IsNullOrWhiteSpace(bio) ? null : bio.Trim();
-        PhotoUrl = string.IsNullOrWhiteSpace(photoURL) ? null : photoURL.Trim();
-    }
+        Bio = string.IsNullOrWhiteSpace(bio) ? null : bio.Trim();    }
 
     // Replaces the whole weekly schedule. Blocks on the same day cannot overlap.
     public void ReplaceSchedules(IEnumerable<(DayOfWeek Day, TimeOnly Start, TimeOnly End)> blocks)

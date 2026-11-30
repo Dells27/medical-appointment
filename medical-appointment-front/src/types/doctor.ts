@@ -12,7 +12,6 @@ export interface Doctor {
   email: string;
   specialty: string;
   licenseNumber: string;
-  photoUrl?: string | null;
   bio?: string | null;
   schedules: Schedule[];
 }
@@ -22,7 +21,6 @@ export interface PublicDoctor {
   userId: string;
   name: string;
   specialty: string;
-  photoUrl?: string | null;
   bio?: string | null;
   schedules: Schedule[];
 }
@@ -43,7 +41,6 @@ export interface UpdateDoctorInput {
   name: string;
   specialty: string;
   bio?: string;
-  photoUrl?: string;
 }
 
 export interface ScheduleInput {
