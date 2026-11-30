@@ -39,10 +39,11 @@ namespace PatientService.Application.UseCases
             return MapToResponse(patient);
         }
 
-        public async Task<PatientResponse> GetByUserIdAsync(Guid userId)
+        // Returns null when the patient hasn't created their profile yet (normal right after sign-up)
+        public async Task<PatientResponse?> GetByUserIdAsync(Guid userId)
         {
-            var patient = await GetPatientOrThrow(userId);
-            return MapToResponse(patient);
+            var patient = await _patientRepository.GetByUserIdAsync(userId);
+            return patient is null ? null : MapToResponse(patient);
         }
 
         public async Task<PatientResponse> UpdateAsync(Guid userId, UpdatePatientRequest request)

@@ -16,10 +16,11 @@ public class DoctorProfileHandler
         _repository = repository;
     }
 
-    public async Task<DoctorResponse> GetMine(Guid userId)
+    // Returns null when the doctor hasn't created their profile yet (normal right after sign-up)
+    public async Task<DoctorResponse?> GetMine(Guid userId)
     {
-        var doctor = await GetDoctorOrThrow(userId);
-        return CreateDoctorHanlder.MapToResponse(doctor);
+        var doctor = await _repository.GetByUserIdAsync(userId);
+        return doctor is null ? null : CreateDoctorHanlder.MapToResponse(doctor);
     }
 
     public async Task<DoctorResponse> UpdateMine(Guid userId, UpdateDoctorRequest request)

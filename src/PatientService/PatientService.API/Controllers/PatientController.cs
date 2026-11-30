@@ -51,7 +51,11 @@ namespace PatientService.API.Controllers
         [Authorize(Roles = "Patient")]
         public async Task<IActionResult> GetProfile()
         {
-            return Ok(await _patientHandler.GetByUserIdAsync(User.GetUserId()));
+            // 404 here means "no profile yet" — the UI then shows the profile form
+            var profile = await _patientHandler.GetByUserIdAsync(User.GetUserId());
+            return profile is null
+                ? NotFound(new { message = "Patient profile not found" })
+                : Ok(profile);
         }
 
         // PUT /api/patients/profile — the patient edits their personal information

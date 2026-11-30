@@ -118,7 +118,11 @@ namespace DoctorService.API.Controllers
         [Authorize(Roles = "Doctor")]
         public async Task<IActionResult> GetMine()
         {
-            return Ok(await _profileHandler.GetMine(User.GetUserId()));
+            // 404 here means "no profile yet" — the UI then shows the profile form
+            var profile = await _profileHandler.GetMine(User.GetUserId());
+            return profile is null
+                ? NotFound(new { message = "Doctor profile not found" })
+                : Ok(profile);
         }
 
         // PUT /api/doctors/me
