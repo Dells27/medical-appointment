@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { NotebookPen } from "lucide-react";
 import { getMyHistory, getPatientHistory } from "@/lib/api/medical-record";
-import { getPublicDoctors } from "@/lib/api/doctors";
+import { useDoctorDirectory } from "@/hooks/use-doctor-directory";
 import { formatDate } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -23,13 +23,10 @@ export default function ConsultationHistory(
   });
 
   // Doctor names come from the public directory (records only store the doctor's user id)
-  const { data: doctors } = useQuery({
-    queryKey: ["public-doctors", "", ""],
-    queryFn: () => getPublicDoctors(),
-  });
+  const findDoctor = useDoctorDirectory();
 
   function doctorLabel(userId: string) {
-    const doctor = doctors?.find((d) => d.userId === userId);
+    const doctor = findDoctor(userId);
     return doctor ? `Dr. ${doctor.name} · ${doctor.specialty}` : "Doctor";
   }
 

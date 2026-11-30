@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { Search, UserSearch } from "lucide-react";
-import { getPublicDoctors, getSpecialties } from "@/lib/api/doctors";
+import { usePublicDoctors } from "@/hooks/use-doctor-directory";
+import { filterDoctors, specialtiesOf } from "@/lib/doctor-filter";
 import type { PublicDoctor } from "@/types/doctor";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -20,24 +20,16 @@ export default function DoctorSearch({
   renderAction: (doctor: PublicDoctor) => React.ReactNode;
 }) {
   const [specialty, setSpecialty] = useState(initialSpecialty);
-  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
 
-  // Wait until the user stops typing before querying
-  useEffect(() => {
-    const timeout = setTimeout(() => setSearch(searchInput.trim()), 300);
-    return () => clearTimeout(timeout);
-  }, [searchInput]);
+  // One request for the whole directory; typing and picking a specialty filter it in memory
+  const { data: allDoctors, isLoading, error } = usePublicDoctors();
 
-  const { data: specialties } = useQuery({
-    queryKey: ["specialties"],
-    queryFn: getSpecialties,
-  });
-
-  const { data: doctors, isLoading, error } = useQuery({
-    queryKey: ["public-doctors", specialty, search],
-    queryFn: () => getPublicDoctors({ specialty, search }),
-  });
+  const specialties = useMemo(() => specialtiesOf(allDoctors ?? []), [allDoctors]);
+  const doctors = useMemo(
+    () => (allDoctors ? filterDoctors(allDoctors, { specialty, search }) : undefined),
+    [allDoctors, specialty, search],
+  );
 
   return (
     <div className="space-y-6">
@@ -47,8 +39,8 @@ export default function DoctorSearch({
           <Input
             placeholder="Search by name or specialty"
             className="pl-9"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
             aria-label="Search doctors"
           />
         </div>
@@ -59,7 +51,7 @@ export default function DoctorSearch({
           className="sm:w-56"
         >
           <NativeSelectOption value="">All specialties</NativeSelectOption>
-          {specialties?.map((s) => (
+          {specialties.map((s) => (
             <NativeSelectOption key={s.name} value={s.name}>
               {s.name} ({s.doctorCount})
             </NativeSelectOption>
