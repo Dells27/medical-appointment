@@ -56,21 +56,10 @@ public class CreateAppointmentHandler
             request.PatientEmail);
 
         await _appointmentRepository.AddAsync(appointment);
-        try
-        {
-            // 4. The PostgreSQL unique index is the real guarantee against race conditions
-            await _appointmentRepository.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
-        {
-            await _cacheService.SetAsync(cacheKey, true, TimeSpan.FromMinutes(30));
-            throw new InvalidOperationException("This time slot was just taken by another patient. Please choose another time.");
-        }
 
-        // 5. Mark the slot as taken in Redis
-        await _cacheService.SetAsync(cacheKey, true, TimeSpan.FromDays(1));
-
-        // 6. Publish the event — the Notification Service emails the patient and the doctor
+        // 4. Queue the event — the Notification Service emails the patient and the doctor.
+        //    It is saved in the same transaction as the appointment (outbox), so it is
+        //    discarded too if the slot turns out to be taken.
         var doctor = await _doctorLookup.TryGetAsync(appointment.doctorId);
         await _eventPublisher.PublishAsync("appointment.created", new AppointmentCreatedEvent
         {
@@ -85,6 +74,20 @@ public class CreateAppointmentHandler
             doctorEmail = doctor?.Email ?? string.Empty,
             doctorName = doctor?.Name ?? string.Empty
         });
+
+        try
+        {
+            // 5. The PostgreSQL unique index is the real guarantee against race conditions
+            await _appointmentRepository.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
+        {
+            await _cacheService.SetAsync(cacheKey, true, TimeSpan.FromMinutes(30));
+            throw new InvalidOperationException("This time slot was just taken by another patient. Please choose another time.");
+        }
+
+        // 6. Mark the slot as taken in Redis
+        await _cacheService.SetAsync(cacheKey, true, TimeSpan.FromDays(1));
 
         return MapToResponse(appointment);
     }

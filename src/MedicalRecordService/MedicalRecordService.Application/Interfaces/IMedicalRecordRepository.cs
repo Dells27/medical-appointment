@@ -1,4 +1,5 @@
-﻿using MedicalRecordService.Domain.Entities;
+﻿using MedicalRecordService.Application.DTOs;
+using MedicalRecordService.Domain.Entities;
 
 namespace MedicalRecordService.Application.Interfaces
 {
@@ -6,8 +7,10 @@ namespace MedicalRecordService.Application.Interfaces
     {
         Task<MedicalRecord?> GetByIdAsync(Guid Id);
         Task<MedicalRecord?> GetByAppointmentIdAsync(Guid id);
-        Task<List<MedicalRecord>> GetByPatientIdAsync(Guid patientId);
-        Task<List<MedicalRecord>> GetByDoctorIdAsync(Guid doctorId);
+        // Paginated, newest consultation first
+        Task<PagedResult<MedicalRecord>> GetByPatientIdAsync(Guid patientId, PageRequest page);
+        Task<PagedResult<MedicalRecord>> GetByDoctorIdAsync(Guid doctorId, PageRequest page);
+        Task<int> CountPendingNotesAsync(Guid doctorId);
         Task AddAsync(MedicalRecord record);
 
         Task<MedicalBackground?> GetBackgroundAsync(Guid patientId);

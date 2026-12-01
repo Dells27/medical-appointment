@@ -1,4 +1,5 @@
 ﻿using AppointmentService.Domain.Entities;
+using AppointmentService.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
 
 namespace AppointmentService.Infrastructure.Data;
@@ -8,6 +9,7 @@ public class AppointmentDbContext : DbContext
     public AppointmentDbContext(DbContextOptions<AppointmentDbContext> options) : base(options) { }
 
     public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -42,6 +44,28 @@ public class AppointmentDbContext : DbContext
                   .HasFilter("status != 'Cancelled'");
 
             entity.HasIndex(a => new { a.doctorId, a.patientId });
+
+            // Paginated lists filter by doctor or patient and sort by date
+            entity.HasIndex(a => new { a.doctorId, a.appointmentDate });
+            entity.HasIndex(a => new { a.patientId, a.appointmentDate });
+        });
+
+        // Transactional outbox (see Outbox/OutboxMessage.cs)
+        modelBuilder.Entity<OutboxMessage>(entity =>
+        {
+            entity.ToTable("outbox_messages");
+            entity.HasKey(m => m.Id);
+
+            entity.Property(m => m.Id).HasColumnName("id");
+            entity.Property(m => m.EventName).HasColumnName("event_name").HasMaxLength(100);
+            entity.Property(m => m.Payload).HasColumnName("payload").HasColumnType("jsonb");
+            entity.Property(m => m.OccurredAt).HasColumnName("occurred_at");
+            entity.Property(m => m.ProcessedAt).HasColumnName("processed_at");
+            entity.Property(m => m.Attempts).HasColumnName("attempts");
+            entity.Property(m => m.LastError).HasColumnName("last_error").HasMaxLength(1000);
+
+            // The processor only reads pending rows, oldest first
+            entity.HasIndex(m => new { m.ProcessedAt, m.OccurredAt });
         });
     }
 }

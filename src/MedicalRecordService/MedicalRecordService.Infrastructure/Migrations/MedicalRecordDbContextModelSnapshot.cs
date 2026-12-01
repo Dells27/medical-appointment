@@ -120,6 +120,11 @@ namespace MedicalRecordService.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("patient_id");
 
+                    b.Property<string>("patientName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("patient_name");
+
                     b.Property<string>("treatment")
                         .HasColumnType("text")
                         .HasColumnName("treatment");
@@ -132,6 +137,8 @@ namespace MedicalRecordService.Infrastructure.Migrations
 
                     b.HasIndex("appointmentId")
                         .IsUnique();
+
+                    b.HasIndex("doctorId");
 
                     b.HasIndex("patientId");
 

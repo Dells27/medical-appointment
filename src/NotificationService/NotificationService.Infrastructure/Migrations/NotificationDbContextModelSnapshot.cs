@@ -61,6 +61,22 @@ namespace NotificationService.Infrastructure.Migrations
 
                     b.ToTable("notification_logs", (string)null);
                 });
+
+            modelBuilder.Entity("NotificationService.Infrastructure.Data.ProcessedMessage", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<DateTime>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
+
+                    b.HasKey("MessageId");
+
+                    b.ToTable("processed_messages", (string)null);
+                });
 #pragma warning restore 612, 618
         }
     }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Download, FileImage, FileText, Upload } from "lucide-react";
 import {
@@ -9,6 +9,7 @@ import {
   getPatientDocuments,
   uploadMyDocument,
   uploadPatientDocument,
+  type DocumentSource,
 } from "@/lib/api/patients";
 import {
   ACCEPTED_FILE_TYPES,
@@ -26,8 +27,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { EmptyState, ErrorState, LoadingState } from "./QueryState";
+import PaginationBar from "./PaginationBar";
 
-type Source = "all" | "Patient" | "Doctor";
+type Source = DocumentSource;
 
 // Patient mode: the patient's own documents + the ones issued by doctors; uploads patient types.
 // Doctor mode: a patient's documents; the doctor uploads prescriptions, orders, reports...
@@ -45,13 +47,21 @@ export default function DocumentsPanel(
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState("");
   const [source, setSource] = useState<Source>("all");
+  const [page, setPage] = useState(1);
 
+  // Prefix shared by every page/filter, so an upload refreshes all of them
   const queryKey = isDoctor ? ["patient-documents", patientId] : ["documents"];
 
-  const { data: documents, isLoading, error } = useQuery({
-    queryKey,
-    queryFn: () => (isDoctor ? getPatientDocuments(patientId!) : getMyDocuments()),
+  // Filtering by origin and paging happen on the server (download links are signed per page)
+  const { data, isLoading, error } = useQuery({
+    queryKey: [...queryKey, source, page],
+    queryFn: () =>
+      isDoctor
+        ? getPatientDocuments(patientId!, { uploadedBy: source, page })
+        : getMyDocuments({ uploadedBy: source, page }),
+    placeholderData: keepPreviousData,
   });
+  const visible = data?.items ?? [];
 
   const upload = useMutation({
     mutationFn: () => {
@@ -63,6 +73,7 @@ export default function DocumentsPanel(
     onSuccess: () => {
       toast.success("Document uploaded");
       queryClient.invalidateQueries({ queryKey });
+      setPage(1); // newest first: the new document is on page 1
       setFile(null);
       setDescription("");
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -86,7 +97,6 @@ export default function DocumentsPanel(
     setFile(selected);
   }
 
-  const visible = (documents ?? []).filter((d) => source === "all" || d.uploadedByRole === source);
 
   return (
     <div className="space-y-6">
@@ -158,7 +168,10 @@ export default function DocumentsPanel(
           <CardTitle>Documents</CardTitle>
           <NativeSelect
             value={source}
-            onChange={(e) => setSource(e.target.value as Source)}
+            onChange={(e) => {
+              setSource(e.target.value as Source);
+              setPage(1);
+            }}
             aria-label="Filter by origin"
           >
             <NativeSelectOption value="all">All documents</NativeSelectOption>
@@ -169,12 +182,13 @@ export default function DocumentsPanel(
         <CardContent className="space-y-2">
           {isLoading && <LoadingState label="Loading documents..." />}
           {error && <ErrorState message={error.message} />}
-          {documents && visible.length === 0 && (
+          {data && visible.length === 0 && (
             <EmptyState icon={FileText} title="No documents yet" />
           )}
           {visible.map((doc) => (
             <DocumentRow key={doc.id} doc={doc} />
           ))}
+          <PaginationBar data={data} page={page} onPageChange={setPage} />
         </CardContent>
       </Card>
     </div>

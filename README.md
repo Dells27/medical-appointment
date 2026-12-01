@@ -54,8 +54,9 @@ Every service follows Clean Architecture: `Domain` → `Application` (use cases,
 
 - The JWT lives in an **httpOnly, Secure, SameSite=Strict cookie** (`medic_token`); JavaScript never sees it.
 - The browser only talks to the Next.js origin; `next.config.ts` proxies `/api/*` to the gateway, so no CORS is needed.
+- **JWT signed with RS256:** only the Auth Service holds the RSA private key, so only it can issue tokens. The gateway and the other services hold just the public key: they can validate tokens but never forge one.
 - The **gateway validates the JWT** (from the cookie) and copies it into the `Authorization` header for the services. Each service validates it again.
-- **Rate limiting per client IP:** 10 req/min on `/api/auth/*`, 100 req/min elsewhere (configurable in `RateLimiting`).
+- **Rate limiting per client IP:** 10 req/min on `/api/auth/*`, 100 req/min elsewhere (configurable in `RateLimiting`). With `Redis:ConnectionString` set on the gateway the counters live in Redis, so the limit holds across several gateway instances; without it each instance counts in memory.
 - **Ownership checks:** only the patient or doctor of an appointment can read or cancel it; only its doctor can confirm, reschedule, complete it or write its notes. A doctor can see a patient's history, background and documents only if they share a non-cancelled appointment (checked against the Appointment Service, forwarding the doctor's JWT).
 
 ### Events (RabbitMQ exchange `medic_events`, topic)
@@ -67,6 +68,8 @@ Every service follows Clean Architecture: `Domain` → `Application` (use cases,
 | `appointment.rescheduled` | The doctor moves it | Notification (emails patient) |
 | `appointment.cancelled` | Patient or doctor cancels | Notification (emails the other party) |
 | `appointment.completed` | The doctor completes it | Medical Record (creates the empty record) |
+
+Events are not lost if RabbitMQ is down: the Appointment Service uses a **transactional outbox**. Each event is saved in the `outbox_messages` table in the same transaction as the appointment change, and a background worker sends pending events to RabbitMQ (persistent messages with publisher confirms). Delivery is at-least-once, so consumers deduplicate: the Notification Service records each processed `MessageId` (`processed_messages`), and the Medical Record Service creates at most one record per appointment.
 
 ---
 
@@ -99,16 +102,43 @@ cp src/AuthService/AuthService.API/appsettings.Development.example.json \
 | Key | Used by |
 |---|---|
 | `ConnectionStrings:DefaultConnection` | every service with a database |
-| `Jwt:Secret`, `Jwt:Issuer`, `Jwt:Audience` | gateway + every API (**same values everywhere**) |
+| `Jwt:PrivateKey` | **Auth only** — RSA private key (see below) |
+| `Jwt:PublicKey` | gateway + Appointment, Doctor, Medical Record, Patient — the matching public key |
+| `Jwt:Issuer`, `Jwt:Audience` | gateway + every API (**same values everywhere**) |
 | `RabbitMQ:*` | Appointment, Medical Record, Notification |
-| `Redis:ConnectionString` | Appointment |
+| `Redis:ConnectionString` | Appointment, gateway (shared rate limiting; optional) |
 | `Smtp:*` | Notification (e.g. a Mailtrap sandbox) |
 | `AWS:*` | Patient (S3 bucket for documents) |
 | `Services:DoctorService` | Appointment |
 | `Services:AppointmentService` | Patient, Medical Record |
 | `Scheduling:SlotMinutes` | Appointment (default 30) |
 
-Databases are migrated automatically when each service starts. To add a migration:
+#### JWT signing keys (RS256)
+
+Generate one RSA key pair. Both values are base64 DER (one line each, safe to paste into JSON):
+
+```bash
+node -e "const {publicKey,privateKey}=require('crypto').generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'spki',format:'der'},privateKeyEncoding:{type:'pkcs8',format:'der'}});console.log('Jwt:PrivateKey =',privateKey.toString('base64'));console.log('Jwt:PublicKey  =',publicKey.toString('base64'))"
+```
+
+Put `Jwt:PrivateKey` **only** in the Auth Service, and `Jwt:PublicKey` in the gateway and the other APIs. In production pass them as environment variables (`Jwt__PrivateKey`, `Jwt__PublicKey`) from a secret store. Never reuse the development pair, and never commit either key. Rotating the pair signs everyone out (old tokens stop validating).
+
+#### Database migrations
+
+In **Development**, each service migrates its database when it starts. In any other environment it does not, because several replicas starting together would race to migrate the same database. Run migrations once per deploy, before starting the new version:
+
+```bash
+# build a self-contained migration bundle per service (in CI)
+cd src/AppointmentService
+dotnet ef migrations bundle -p AppointmentService.Infrastructure -s AppointmentService.API -o efbundle-appointments
+
+# run it against the target database during the deploy
+./efbundle-appointments --connection "<connection string>"
+```
+
+(Set `Database:MigrateOnStartup=true` to keep migrating on startup outside Development, e.g. on a single-instance staging server.)
+
+To add a migration:
 
 ```bash
 cd src/DoctorService
@@ -150,9 +180,12 @@ bun dev                      # http://localhost:3000
 | Doctor self | `GET/PUT /api/doctors/me`, `PUT /api/doctors/me/schedules`, `GET/POST/DELETE /api/doctors/me/time-off` |
 | Booking | `GET /api/appointments/available-slots?doctorId=&date=`, `POST /api/appointments` |
 | Appointment actions | `PUT /api/appointments/{id}/{confirm,reschedule,cancel,complete}` |
-| Doctor views | `GET /api/appointments/{my-schedule,my-patients,my-stats}`, `GET /api/appointments/my-patients/{patientId}/appointments` |
-| Patient | `GET/PUT /api/patients/profile`, `GET/POST /api/patients/documents` |
+| Patient appointments | `GET /api/appointments/my-appointments?scope=upcoming|history`, `GET /api/appointments/my-appointments/counts` |
+| Doctor views | `GET /api/appointments/my-schedule?scope=pending|upcoming|past|cancelled&search=`, `GET /api/appointments/my-schedule/{counts,range?from=&to=}`, `GET /api/appointments/{my-patients?search=,my-stats}`, `GET /api/appointments/my-patients/{patientId}/appointments` |
+| Patient | `GET/PUT /api/patients/profile`, `GET/POST /api/patients/documents?uploadedBy=Patient|Doctor` |
 | Doctor → patient | `GET /api/patients/{patientId}`, `GET/POST /api/patients/{patientId}/documents` |
-| Clinical | `GET /api/medical-records/{my-history,my-consultations}`, `GET /api/medical-records/patient/{patientId}`, `PUT /api/medical-records/{id}/notes`, `GET /api/medical-records/background/me`, `GET/PUT /api/medical-records/background/{patientId}` |
+| Clinical | `GET /api/medical-records/{my-history,my-consultations,my-consultations/pending-count}`, `GET /api/medical-records/patient/{patientId}`, `PUT /api/medical-records/{id}/notes`, `GET /api/medical-records/background/me`, `GET/PUT /api/medical-records/background/{patientId}` |
 
-Errors always come back as `{ "message": "..." }` with 400 (business rule), 403 (not yours), 404 (not found) or 429 (rate limit).
+**Lists are paginated:** `?page=1&pageSize=20` (max 100) returns `{ items, total, page, pageSize }`. Filtering (`scope`, `search`, `uploadedBy`) and ordering happen in the database. Appointment lists also take `today=YYYY-MM-DD` (the browser's date) to split upcoming from past.
+
+Errors always come back as `{ "message": "..." }` with 400 (business rule), 403 (not yours), 404 (not found), 429 (rate limit) or 503 (a service it depends on is unavailable).

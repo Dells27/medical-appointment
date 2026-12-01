@@ -1,7 +1,12 @@
-import { apiGet, apiPost, apiPut } from "./client";
+import { apiGet, apiPost, apiPut, withQuery } from "./client";
+import { todayKey } from "@/lib/format";
+import type { Paged, PageParams } from "@/types/paging";
 import type {
   Appointment,
+  AppointmentCounts,
   AvailableSlots,
+  DoctorScope,
+  PatientScope,
   CreateAppointmentInput,
   DoctorPatient,
   DoctorStats,
@@ -20,14 +25,42 @@ export function createAppointment(input: CreateAppointmentInput) {
   return apiPost<Appointment>("/api/appointments", input);
 }
 
-// ---------- Reading ----------
+// ---------- Reading (paginated) ----------
+// "today" is sent from the browser so the split between upcoming and past
+// matches the user's own calendar date.
 
-export function getMyAppointments() {
-  return apiGet<Appointment[]>("/api/appointments/my-appointments");
+export function getMyAppointments({ scope, page, pageSize }: PageParams & { scope: PatientScope }) {
+  return apiGet<Paged<Appointment>>(
+    withQuery("/api/appointments/my-appointments", { scope, today: todayKey(), page, pageSize }),
+  );
 }
 
-export function getMySchedule() {
-  return apiGet<Appointment[]>("/api/appointments/my-schedule");
+export function getMyAppointmentCounts() {
+  return apiGet<AppointmentCounts>(
+    withQuery("/api/appointments/my-appointments/counts", { today: todayKey() }),
+  );
+}
+
+export function getMySchedule({
+  scope,
+  search,
+  page,
+  pageSize,
+}: PageParams & { scope: DoctorScope; search?: string }) {
+  return apiGet<Paged<Appointment>>(
+    withQuery("/api/appointments/my-schedule", { scope, search, today: todayKey(), page, pageSize }),
+  );
+}
+
+export function getMyScheduleCounts(search?: string) {
+  return apiGet<AppointmentCounts>(
+    withQuery("/api/appointments/my-schedule/counts", { search, today: todayKey() }),
+  );
+}
+
+/** Every appointment between two "YYYY-MM-DD" dates (inclusive, max 62 days) — not paginated */
+export function getScheduleRange(from: string, to: string) {
+  return apiGet<Appointment[]>(withQuery("/api/appointments/my-schedule/range", { from, to }));
 }
 
 // ---------- State changes ----------
@@ -50,12 +83,16 @@ export function completeAppointment(id: string) {
 
 // ---------- Doctor: patients and statistics ----------
 
-export function getMyPatients() {
-  return apiGet<DoctorPatient[]>("/api/appointments/my-patients");
+export function getMyPatients({ search, page, pageSize }: PageParams & { search?: string }) {
+  return apiGet<Paged<DoctorPatient>>(
+    withQuery("/api/appointments/my-patients", { search, page, pageSize }),
+  );
 }
 
-export function getAppointmentsWithPatient(patientId: string) {
-  return apiGet<Appointment[]>(`/api/appointments/my-patients/${patientId}/appointments`);
+export function getAppointmentsWithPatient(patientId: string, { page, pageSize }: PageParams) {
+  return apiGet<Paged<Appointment>>(
+    withQuery(`/api/appointments/my-patients/${patientId}/appointments`, { page, pageSize }),
+  );
 }
 
 export function getMyStats() {

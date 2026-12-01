@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarOff, ChevronLeft, ChevronRight } from "lucide-react";
-import { getMySchedule } from "@/lib/api/appointments";
+import { getScheduleRange } from "@/lib/api/appointments";
 import { getMyTimeOff } from "@/lib/api/doctors";
 import { statusLabel } from "@/lib/appointment-status";
 import { addDays, dateKey, formatTime, parseDateKey, todayKey } from "@/lib/format";
@@ -31,9 +31,10 @@ export default function AgendaPage() {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(today));
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
+  // Only the visible week is loaded; moving to another week loads that one
   const { data: appointments, isLoading, error } = useQuery({
-    queryKey: ["schedule"],
-    queryFn: getMySchedule,
+    queryKey: ["schedule", "range", days[0], days[6]],
+    queryFn: () => getScheduleRange(days[0], days[6]),
   });
   const { data: timeOff } = useQuery({ queryKey: ["time-off"], queryFn: getMyTimeOff });
 

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using AppointmentService.Application.Interfaces;
 using AppointmentService.Application.UseCases.CreateAppointment;
 using AppointmentService.Application.UsesCases.GetAppointment;
@@ -10,6 +11,7 @@ using AppointmentService.Application.UsesCases.RescheduleAppointment;
 using AppointmentService.Application.UsesCases.Scheduling;
 using AppointmentService.Infrastructure.Data;
 using AppointmentService.Infrastructure.Data.Repositories;
+using AppointmentService.Infrastructure.Outbox;
 using AppointmentService.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -58,7 +60,10 @@ builder.Services.AddSingleton<IConnection>(sp =>
 // ============================================================
 builder.Services.AddScoped<IAppointmentRepository, AppointmentRepository>();
 builder.Services.AddScoped<ICacheService, RedisCacheService>();
-builder.Services.AddScoped<IEventPublisher, RabbitMqEventPublisher>();
+// Transactional outbox: handlers store events with their changes; OutboxProcessor sends them
+builder.Services.AddScoped<IEventPublisher, OutboxEventPublisher>();
+builder.Services.AddScoped<RabbitMqMessageSender>();
+builder.Services.AddHostedService<OutboxProcessor>();
 builder.Services.AddScoped<CreateAppointmentHandler>();
 builder.Services.AddScoped<CancelAppointmentHandler>();
 builder.Services.AddScoped<GetAppointmentService>();
@@ -78,16 +83,29 @@ builder.Services.AddHttpClient<IDoctorServiceClient, DoctorServiceClient>(client
 {
     client.BaseAddress = new Uri(builder.Configuration["Services:DoctorService"]
         ?? throw new InvalidOperationException("Missing configuration: Services:DoctorService"));
-    client.Timeout = TimeSpan.FromSeconds(10);
 })
-.AddHttpMessageHandler<ForwardAuthorizationHandler>();
+.AddHttpMessageHandler<ForwardAuthorizationHandler>()
+// Retries with backoff, circuit breaker and timeouts: a slow or failing service
+// fails fast instead of piling up waiting requests in this one.
+.AddStandardResilienceHandler(options =>
+{
+    options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
+    options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(15);
+});
 
 // ============================================================
 // 5. JWT
 // ============================================================
 JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
 
-var jwtSecret = builder.Configuration["Jwt:Secret"]!;
+// RS256: tokens are signed by AuthService with its RSA private key. This service
+// only holds the public key, so it can validate tokens but never issue them.
+var jwtPublicKey = builder.Configuration["Jwt:PublicKey"];
+if (string.IsNullOrWhiteSpace(jwtPublicKey))
+    throw new InvalidOperationException("Missing configuration: Jwt:PublicKey (base64 RSA public key, see README)");
+var jwtRsa = RSA.Create();
+jwtRsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(jwtPublicKey), out _);
+var jwtSigningKey = new RsaSecurityKey(jwtRsa);
 
 builder.Services.AddAuthentication(options =>
 {
@@ -104,8 +122,8 @@ builder.Services.AddAuthentication(options =>
         ValidateIssuerSigningKey = true,
         ValidIssuer = builder.Configuration["Jwt:Issuer"],
         ValidAudience = builder.Configuration["Jwt:Audience"],
-        IssuerSigningKey = new SymmetricSecurityKey(
-            Encoding.UTF8.GetBytes(jwtSecret))
+        IssuerSigningKey = jwtSigningKey,
+        ValidAlgorithms = new[] { SecurityAlgorithms.RsaSha256 }
     };
 });
 
@@ -172,6 +190,9 @@ var app = builder.Build();
 // ============================================================
 // 8. MIGRACIONES AUTOMÁTICAS
 // ============================================================
+// Development migrates on startup. Production runs an EF migration bundle once per
+// deploy (see README) so several replicas never race to migrate the same database.
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue("Database:MigrateOnStartup", false))
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppointmentDbContext>();

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using DoctorService.Application.Interfaces;
 using DoctorService.Application.UseCases.CreateDoctor;
 using DoctorService.Application.UseCases.GetDoctor;
@@ -30,7 +31,14 @@ builder.Services.AddScoped<DoctorService.Application.UseCases.Profile.DoctorProf
 // 3. JWT — Validación del token
 // El Doctor Service NO genera tokens, solo los valida
 // ============================================================
-var jwtSecret = builder.Configuration["Jwt:Secret"]!;
+// RS256: tokens are signed by AuthService with its RSA private key. This service
+// only holds the public key, so it can validate tokens but never issue them.
+var jwtPublicKey = builder.Configuration["Jwt:PublicKey"];
+if (string.IsNullOrWhiteSpace(jwtPublicKey))
+    throw new InvalidOperationException("Missing configuration: Jwt:PublicKey (base64 RSA public key, see README)");
+var jwtRsa = RSA.Create();
+jwtRsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(jwtPublicKey), out _);
+var jwtSigningKey = new RsaSecurityKey(jwtRsa);
 JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
 
 builder.Services.AddAuthentication(options =>
@@ -48,8 +56,8 @@ builder.Services.AddAuthentication(options =>
         ValidateIssuerSigningKey = true,
         ValidIssuer = builder.Configuration["Jwt:Issuer"],
         ValidAudience = builder.Configuration["Jwt:Audience"],
-        IssuerSigningKey = new SymmetricSecurityKey(
-            Encoding.UTF8.GetBytes(jwtSecret))
+        IssuerSigningKey = jwtSigningKey,
+        ValidAlgorithms = new[] { SecurityAlgorithms.RsaSha256 }
     };
 });
 
@@ -116,6 +124,9 @@ var app = builder.Build();
 // ============================================================
 // 6. MIGRACIONES AUTOMÁTICAS
 // ============================================================
+// Development migrates on startup. Production runs an EF migration bundle once per
+// deploy (see README) so several replicas never race to migrate the same database.
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue("Database:MigrateOnStartup", false))
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<DoctorDbContext>();

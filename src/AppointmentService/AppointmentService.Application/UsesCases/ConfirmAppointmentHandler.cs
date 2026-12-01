@@ -28,8 +28,8 @@ public class ConfirmAppointmentHandler
             throw new UnauthorizedAccessException("You cannot confirm this appointment");
 
         appointment.Confirm();
-        await _repository.SaveChangesAsync();
 
+        // The event goes to the outbox and is saved in the same transaction as the change
         var doctor = await _doctorLookup.TryGetAsync(appointment.doctorId);
         await _eventPublisher.PublishAsync("appointment.confirmed", new AppointmentConfirmedEvent
         {
@@ -42,6 +42,8 @@ public class ConfirmAppointmentHandler
             patientName = appointment.patientName ?? string.Empty,
             doctorName = doctor?.Name ?? string.Empty
         });
+
+        await _repository.SaveChangesAsync();
 
         return CreateAppointmentHandler.MapToResponse(appointment);
     }

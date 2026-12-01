@@ -19,7 +19,9 @@ builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<RegisterHandler>();
 builder.Services.AddScoped<LoginHandler>();
 
-var jwtSecret = builder.Configuration["Jwt:Secret"]!;
+// RSA key pair for RS256 tokens: created once and shared by signing and validation
+var jwtKeys = new JwtKeyProvider(builder.Configuration);
+builder.Services.AddSingleton(jwtKeys);
 
 builder.Services.AddAuthentication(options =>
 {
@@ -36,8 +38,8 @@ builder.Services.AddAuthentication(options =>
         ValidateIssuerSigningKey = true,
         ValidIssuer = builder.Configuration["Jwt:Issuer"],
         ValidAudience = builder.Configuration["Jwt:Audience"],
-        IssuerSigningKey = new SymmetricSecurityKey(
-            Encoding.UTF8.GetBytes(jwtSecret))
+        IssuerSigningKey = jwtKeys.ValidationKey,
+        ValidAlgorithms = new[] { SecurityAlgorithms.RsaSha256 }
     };
 });
 
@@ -92,6 +94,9 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+// Development migrates on startup. Production runs an EF migration bundle once per
+// deploy (see README) so several replicas never race to migrate the same database.
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue("Database:MigrateOnStartup", false))
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();

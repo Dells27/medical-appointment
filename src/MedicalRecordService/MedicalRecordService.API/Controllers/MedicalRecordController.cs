@@ -47,20 +47,30 @@ public class MedicalRecordController : ControllerBase
         return Ok(await _getMedicalRecordsHandler.HandleById(id, User.GetUserId()));
     }
 
+    // Lists are paginated: ?page=1&pageSize=20 (max 100) → { items, total, page, pageSize }, newest first
+
     // GET /api/medical-records/my-history — the patient's consultation history
     [HttpGet("my-history")]
     [Authorize(Roles = "Patient")]
-    public async Task<IActionResult> GetMyHistory()
+    public async Task<IActionResult> GetMyHistory([FromQuery] int? page, [FromQuery] int? pageSize)
     {
-        return Ok(await _getMedicalRecordsHandler.HandleByPatient(User.GetUserId()));
+        return Ok(await _getMedicalRecordsHandler.HandleByPatient(User.GetUserId(), new PageRequest(page, pageSize)));
     }
 
     // GET /api/medical-records/my-consultations — consultations the doctor attended
     [HttpGet("my-consultations")]
     [Authorize(Roles = "Doctor")]
-    public async Task<IActionResult> GetMyConsultations()
+    public async Task<IActionResult> GetMyConsultations([FromQuery] int? page, [FromQuery] int? pageSize)
     {
-        return Ok(await _clinicalDataHandler.GetDoctorConsultations(User.GetUserId()));
+        return Ok(await _clinicalDataHandler.GetDoctorConsultations(User.GetUserId(), new PageRequest(page, pageSize)));
+    }
+
+    // GET /api/medical-records/my-consultations/pending-count — consultations still without notes
+    [HttpGet("my-consultations/pending-count")]
+    [Authorize(Roles = "Doctor")]
+    public async Task<IActionResult> GetPendingNotesCount()
+    {
+        return Ok(new { pending = await _clinicalDataHandler.CountPendingNotes(User.GetUserId()) });
     }
 
     // GET /api/medical-records/by-appointment/{appointmentId} — the attending doctor
@@ -74,9 +84,9 @@ public class MedicalRecordController : ControllerBase
     // GET /api/medical-records/patient/{patientId} — a doctor reviews the patient's history before the visit
     [HttpGet("patient/{patientId:guid}")]
     [Authorize(Roles = "Doctor")]
-    public async Task<IActionResult> GetPatientHistory(Guid patientId)
+    public async Task<IActionResult> GetPatientHistory(Guid patientId, [FromQuery] int? page, [FromQuery] int? pageSize)
     {
-        return Ok(await _clinicalDataHandler.GetPatientHistoryForDoctor(patientId));
+        return Ok(await _clinicalDataHandler.GetPatientHistoryForDoctor(patientId, new PageRequest(page, pageSize)));
     }
 
     // ============================================================

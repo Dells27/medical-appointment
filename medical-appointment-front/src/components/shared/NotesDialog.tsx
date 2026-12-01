@@ -21,7 +21,10 @@ import {
 
 // Clinical notes for a completed appointment. The record is created by the
 // Medical Record Service when it receives the "appointment.completed" event.
-export default function NotesDialog({ appointment }: { appointment: Appointment }) {
+// Only what the dialog shows/uses, so a medical record can open it without the full appointment
+type NotesTarget = Pick<Appointment, "id" | "patientId" | "patientName" | "appointmentDate">;
+
+export default function NotesDialog({ appointment }: { appointment: NotesTarget }) {
   const queryClient = useQueryClient();
 
   const [open, setOpen] = useState(false);

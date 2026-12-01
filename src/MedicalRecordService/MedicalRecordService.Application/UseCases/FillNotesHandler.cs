@@ -35,6 +35,7 @@ public class FillNotesHandler
             appointmentId = record.appointmentId,
             patientId = record.patientId,
             doctorId = record.doctorId,
+            patientName = record.patientName,
             appointmentDate = record.appointmentDate,
             diagnosis = record.diagnosis,
             treatment = record.treatment,

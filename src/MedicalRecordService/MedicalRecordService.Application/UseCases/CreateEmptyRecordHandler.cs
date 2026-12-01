@@ -31,7 +31,8 @@ namespace MedicalRecordService.Application.UseCases
                 appointmentCompletedEvent.appointmentId,
                 appointmentCompletedEvent.patientId,
                 appointmentCompletedEvent.doctorId,
-                appointmentCompletedEvent.appointmentDate
+                appointmentCompletedEvent.appointmentDate,
+                appointmentCompletedEvent.patientName
                 );
 
             await _medicalRecordRepository.AddAsync(record);

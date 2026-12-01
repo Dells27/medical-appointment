@@ -15,12 +15,15 @@ public class DoctorPatientsHandler
         _repository = repository;
     }
 
-    public async Task<List<DoctorPatientResponse>> GetMyPatients(Guid doctorUserId)
+    // One page of patients (ordered by name). The page's ids come from SQL; the summary
+    // of each patient is then built from only those patients' appointments.
+    public async Task<PagedResult<DoctorPatientResponse>> GetMyPatients(Guid doctorUserId, string? search, PageRequest page)
     {
-        var appointments = await _repository.GetByDoctorIdAsync(doctorUserId);
+        var ids = await _repository.GetDoctorPatientIdsPageAsync(doctorUserId, search, page);
+        var appointments = await _repository.GetByDoctorAndPatientsAsync(doctorUserId, ids.items);
         var today = DateTime.Now.Date; // appointment dates are calendar dates (wall clock)
 
-        return appointments
+        var byPatient = appointments
             .Where(a => a.status != AppointmentStatus.Cancelled)
             .GroupBy(a => a.patientId)
             .Select(g =>
@@ -45,16 +48,25 @@ public class DoctorPatientsHandler
                     nextAppointmentTime = next?.appointmentTime
                 };
             })
-            .OrderBy(p => p.patientName ?? string.Empty)
-            .ToList();
+            .ToDictionary(p => p.patientId);
+
+        // Keep the SQL order (by name). A patient whose last appointment was cancelled
+        // between the two queries is simply left out of this page.
+        return new PagedResult<DoctorPatientResponse>
+        {
+            items = ids.items.Where(byPatient.ContainsKey).Select(id => byPatient[id]).ToList(),
+            total = ids.total,
+            page = ids.page,
+            pageSize = ids.pageSize
+        };
     }
 
-    // All appointments between the doctor and one patient (403 if they never met)
-    public async Task<List<AppointmentResponse>> GetAppointmentsWithPatient(Guid doctorUserId, Guid patientUserId)
+    // The appointments between the doctor and one patient, newest first (403 if they never met)
+    public async Task<PagedResult<AppointmentResponse>> GetAppointmentsWithPatient(Guid doctorUserId, Guid patientUserId, PageRequest page)
     {
         await EnsureRelationship(doctorUserId, patientUserId);
-        var appointments = await _repository.GetByDoctorAndPatientAsync(doctorUserId, patientUserId);
-        return appointments.Select(CreateAppointmentHandler.MapToResponse).ToList();
+        var appointments = await _repository.GetByDoctorAndPatientPageAsync(doctorUserId, patientUserId, page);
+        return appointments.Map(CreateAppointmentHandler.MapToResponse);
     }
 
     public Task<bool> HasRelationship(Guid doctorUserId, Guid patientUserId) =>

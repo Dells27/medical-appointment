@@ -14,6 +14,7 @@ namespace MedicalRecordService.Domain.Entities
         public Guid appointmentId { get; private set; }
         public Guid patientId { get; private set; }
         public Guid doctorId { get; private set; }
+        public string? patientName { get; private set; } // copied from the appointment so lists need no extra lookups
         public DateTime appointmentDate { get; private set; }
         public string? diagnosis { get; private set; }
         public string? treatment { get; private set; }
@@ -26,7 +27,7 @@ namespace MedicalRecordService.Domain.Entities
 
         private MedicalRecord() { }
 
-        public static MedicalRecord CreateEmpty(Guid appointmentId, Guid patientId, Guid doctorId, DateTime appointmentDate)
+        public static MedicalRecord CreateEmpty(Guid appointmentId, Guid patientId, Guid doctorId, DateTime appointmentDate, string? patientName = null)
         {
             return new MedicalRecord
             {
@@ -34,6 +35,7 @@ namespace MedicalRecordService.Domain.Entities
                 appointmentId = appointmentId,
                 patientId = patientId,
                 doctorId = doctorId,
+                patientName = patientName,
                 appointmentDate = appointmentDate,
                 isCompleted = false,
                 createdAt = DateTime.UtcNow

@@ -40,21 +40,8 @@ public class RescheduleAppointmentHandler
         var previousTime = appointment.appointmentTime;
 
         appointment.Reschedule(newDate, request.appointmentTime);
-        try
-        {
-            await _repository.SaveChangesAsync();
-        }
-        catch (DbUpdateException)
-        {
-            throw new InvalidOperationException("This time slot was just taken. Please choose another time.");
-        }
 
-        // Free the old slot and mark the new one as taken
-        await _cacheService.RemoveAsync(CreateAppointmentHandler.SlotCacheKey(appointment.doctorId, previousDate, previousTime));
-        await _cacheService.SetAsync(
-            CreateAppointmentHandler.SlotCacheKey(appointment.doctorId, newDate, request.appointmentTime),
-            true, TimeSpan.FromDays(1));
-
+        // Saved in the same transaction as the new date (outbox)
         var doctor = await _doctorLookup.TryGetAsync(appointment.doctorId);
         await _eventPublisher.PublishAsync("appointment.rescheduled", new AppointmentRescheduledEvent
         {
@@ -70,6 +57,21 @@ public class RescheduleAppointmentHandler
             doctorEmail = doctor?.Email ?? string.Empty,
             doctorName = doctor?.Name ?? string.Empty
         });
+
+        try
+        {
+            await _repository.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            throw new InvalidOperationException("This time slot was just taken. Please choose another time.");
+        }
+
+        // Free the old slot and mark the new one as taken
+        await _cacheService.RemoveAsync(CreateAppointmentHandler.SlotCacheKey(appointment.doctorId, previousDate, previousTime));
+        await _cacheService.SetAsync(
+            CreateAppointmentHandler.SlotCacheKey(appointment.doctorId, newDate, request.appointmentTime),
+            true, TimeSpan.FromDays(1));
 
         return CreateAppointmentHandler.MapToResponse(appointment);
     }

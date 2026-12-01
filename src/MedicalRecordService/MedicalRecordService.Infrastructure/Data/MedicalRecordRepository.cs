@@ -1,4 +1,5 @@
-﻿using MedicalRecordService.Application.Interfaces;
+﻿using MedicalRecordService.Application.DTOs;
+using MedicalRecordService.Application.Interfaces;
 using MedicalRecordService.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,20 +24,27 @@ public class MedicalRecordRepository : IMedicalRecordRepository
         return await _context.MedicalRecords.FirstOrDefaultAsync(m => m.appointmentId == appointmentId);
     }
 
-    public async Task<List<MedicalRecord>> GetByPatientIdAsync(Guid patientId)
-    {
-        return await _context.MedicalRecords
-            .Where(m => m.patientId == patientId)
-            .OrderByDescending(m => m.appointmentDate)
-            .ToListAsync();
-    }
+    public Task<PagedResult<MedicalRecord>> GetByPatientIdAsync(Guid patientId, PageRequest page) =>
+        ToPageAsync(_context.MedicalRecords.Where(m => m.patientId == patientId), page);
 
-    public async Task<List<MedicalRecord>> GetByDoctorIdAsync(Guid doctorId)
+    public Task<PagedResult<MedicalRecord>> GetByDoctorIdAsync(Guid doctorId, PageRequest page) =>
+        ToPageAsync(_context.MedicalRecords.Where(m => m.doctorId == doctorId), page);
+
+    // Consultations the doctor still has to document (shown in the page header)
+    public Task<int> CountPendingNotesAsync(Guid doctorId) =>
+        _context.MedicalRecords.CountAsync(m => m.doctorId == doctorId && !m.isCompleted);
+
+    private static async Task<PagedResult<MedicalRecord>> ToPageAsync(IQueryable<MedicalRecord> query, PageRequest page)
     {
-        return await _context.MedicalRecords
-            .Where(m => m.doctorId == doctorId)
+        var total = await query.CountAsync();
+        var items = await query
             .OrderByDescending(m => m.appointmentDate)
+            .ThenByDescending(m => m.createdAt)
+            .ThenBy(m => m.Id) // stable order across pages
+            .Skip(page.Skip)
+            .Take(page.PageSize)
             .ToListAsync();
+        return new PagedResult<MedicalRecord> { items = items, total = total, page = page.Page, pageSize = page.PageSize };
     }
 
     public async Task AddAsync(MedicalRecord record)

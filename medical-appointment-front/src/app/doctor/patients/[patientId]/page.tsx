@@ -1,8 +1,8 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Droplet, Mail, Phone } from "lucide-react";
 import { getPatientForDoctor } from "@/lib/api/patients";
 import { getAppointmentsWithPatient } from "@/lib/api/appointments";
@@ -15,6 +15,7 @@ import MedicalBackgroundPanel from "@/components/shared/MedicalBackgroundPanel";
 import ConsultationHistory from "@/components/shared/ConsultationHistory";
 import DocumentsPanel from "@/components/shared/DocumentsPanel";
 import DoctorAppointmentCard from "@/components/shared/DoctorAppointmentCard";
+import PaginationBar from "@/components/shared/PaginationBar";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/QueryState";
 
 function age(dateOfBirth: string) {
@@ -38,10 +39,12 @@ export default function PatientFilePage({ params }: { params: Promise<{ patientI
     retry: false,
   });
 
+  const [appointmentsPage, setAppointmentsPage] = useState(1);
   const { data: appointments } = useQuery({
-    queryKey: ["patient-appointments", patientId],
-    queryFn: () => getAppointmentsWithPatient(patientId),
+    queryKey: ["patient-appointments", patientId, appointmentsPage],
+    queryFn: () => getAppointmentsWithPatient(patientId, { page: appointmentsPage }),
     enabled: !!patient,
+    placeholderData: keepPreviousData,
   });
 
   const back = (
@@ -101,7 +104,7 @@ export default function PatientFilePage({ params }: { params: Promise<{ patientI
           <TabsTrigger value="background">Medical history</TabsTrigger>
           <TabsTrigger value="consultations">Consultation history</TabsTrigger>
           <TabsTrigger value="documents">Medical documents</TabsTrigger>
-          <TabsTrigger value="appointments">Appointments ({appointments?.length ?? 0})</TabsTrigger>
+          <TabsTrigger value="appointments">Appointments ({appointments?.total ?? 0})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="background" className="pt-4">
@@ -117,10 +120,11 @@ export default function PatientFilePage({ params }: { params: Promise<{ patientI
         </TabsContent>
 
         <TabsContent value="appointments" className="space-y-3 pt-4">
-          {appointments?.length === 0 && <EmptyState title="No appointments" />}
-          {appointments?.map((a) => (
+          {appointments?.items.length === 0 && <EmptyState title="No appointments" />}
+          {appointments?.items.map((a) => (
             <DoctorAppointmentCard key={a.id} appointment={a} showPatientLink={false} />
           ))}
+          <PaginationBar data={appointments} page={appointmentsPage} onPageChange={setAppointmentsPage} />
         </TabsContent>
       </Tabs>
     </>

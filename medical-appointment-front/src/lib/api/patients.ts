@@ -1,4 +1,5 @@
-import { apiGet, apiPost, apiPut, apiUpload } from "./client";
+import { apiGet, apiPost, apiPut, apiUpload, withQuery } from "./client";
+import type { Paged, PageParams } from "@/types/paging";
 import type {
   CreatePatientInput,
   MedicalDocument,
@@ -6,6 +7,9 @@ import type {
   UpdatePatientInput,
   UploadDocumentInput,
 } from "@/types/patients";
+
+/** Filter documents by who uploaded them; "all" (or nothing) returns both */
+export type DocumentSource = "all" | "Patient" | "Doctor";
 
 function uploadUrl(base: string, input: UploadDocumentInput) {
   const params = new URLSearchParams({ documentType: input.documentType });
@@ -34,8 +38,9 @@ export function updatePatientProfile(input: UpdatePatientInput) {
   return apiPut<PatientProfile>("/api/patients/profile", input);
 }
 
-export function getMyDocuments() {
-  return apiGet<MedicalDocument[]>("/api/patients/documents");
+// Paginated, newest first
+export function getMyDocuments({ uploadedBy, page, pageSize }: PageParams & { uploadedBy?: DocumentSource }) {
+  return apiGet<Paged<MedicalDocument>>(withQuery("/api/patients/documents", { uploadedBy, page, pageSize }));
 }
 
 export function uploadMyDocument(input: UploadDocumentInput) {
@@ -48,8 +53,13 @@ export function getPatientForDoctor(patientId: string) {
   return apiGet<PatientProfile>(`/api/patients/${patientId}`);
 }
 
-export function getPatientDocuments(patientId: string) {
-  return apiGet<MedicalDocument[]>(`/api/patients/${patientId}/documents`);
+export function getPatientDocuments(
+  patientId: string,
+  { uploadedBy, page, pageSize }: PageParams & { uploadedBy?: DocumentSource },
+) {
+  return apiGet<Paged<MedicalDocument>>(
+    withQuery(`/api/patients/${patientId}/documents`, { uploadedBy, page, pageSize }),
+  );
 }
 
 export function uploadPatientDocument(patientId: string, input: UploadDocumentInput) {

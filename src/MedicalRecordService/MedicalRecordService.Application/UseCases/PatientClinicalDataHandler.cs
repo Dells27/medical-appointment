@@ -54,19 +54,21 @@ public class PatientClinicalDataHandler
     // ---------- Consultation history ----------
 
     // All consultations of a patient (with any doctor), so the doctor can prepare the visit
-    public async Task<List<MedicalRecordResponse>> GetPatientHistoryForDoctor(Guid patientUserId)
+    public async Task<PagedResult<MedicalRecordResponse>> GetPatientHistoryForDoctor(Guid patientUserId, PageRequest page)
     {
         await EnsureDoctorCanAccess(patientUserId);
-        var records = await _repository.GetByPatientIdAsync(patientUserId);
-        return records.Select(FillNotesHandler.MapToResponse).ToList();
+        var records = await _repository.GetByPatientIdAsync(patientUserId, page);
+        return records.Map(FillNotesHandler.MapToResponse);
     }
 
     // Consultations the doctor attended
-    public async Task<List<MedicalRecordResponse>> GetDoctorConsultations(Guid doctorUserId)
+    public async Task<PagedResult<MedicalRecordResponse>> GetDoctorConsultations(Guid doctorUserId, PageRequest page)
     {
-        var records = await _repository.GetByDoctorIdAsync(doctorUserId);
-        return records.Select(FillNotesHandler.MapToResponse).ToList();
+        var records = await _repository.GetByDoctorIdAsync(doctorUserId, page);
+        return records.Map(FillNotesHandler.MapToResponse);
     }
+
+    public Task<int> CountPendingNotes(Guid doctorUserId) => _repository.CountPendingNotesAsync(doctorUserId);
 
     private async Task EnsureDoctorCanAccess(Guid patientUserId)
     {

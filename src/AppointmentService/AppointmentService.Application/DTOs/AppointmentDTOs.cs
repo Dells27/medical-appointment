@@ -157,5 +157,6 @@ namespace AppointmentService.Application.DTOs
         public Guid patientId { get; set; }
         public Guid doctorId { get; set; }
         public DateTime appointmentDate { get; set; }
+        public string? patientName { get; set; } // lets MedicalRecordService list consultations without asking for names
     }
 }

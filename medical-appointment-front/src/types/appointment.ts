@@ -16,6 +16,21 @@ export interface Appointment {
   createdAt: string;
 }
 
+// Which list (tab) to load — the filtering happens on the server
+//   upcoming  active from today on · pending  waiting for confirmation
+//   past      completed / no-show / day already passed · cancelled
+//   history   everything that is not upcoming (past + cancelled)
+export type PatientScope = "upcoming" | "history";
+export type DoctorScope = "pending" | "upcoming" | "past" | "cancelled";
+
+export interface AppointmentCounts {
+  upcoming: number;
+  pending: number;
+  past: number;
+  cancelled: number;
+  history: number;
+}
+
 export interface CreateAppointmentInput {
   doctorId: string;
   appointmentDate: string; // "2026-11-05"

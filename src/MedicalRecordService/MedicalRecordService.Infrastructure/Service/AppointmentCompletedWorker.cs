@@ -49,6 +49,9 @@ public class AppointmentCompletedWorker : BackgroundService
             routingKey: "appointment.completed",
             cancellationToken: stoppingToken);
 
+        // At most 10 unacknowledged messages per instance, so replicas share the work
+        await channel.BasicQosAsync(prefetchSize: 0, prefetchCount: 10, global: false, cancellationToken: stoppingToken);
+
         var consumer = new AsyncEventingBasicConsumer(channel);
 
         consumer.ReceivedAsync += async (model, ea) =>
@@ -57,7 +60,8 @@ public class AppointmentCompletedWorker : BackgroundService
             var body = ea.Body.ToArray();
             var json = Encoding.UTF8.GetString(body);
 
-            _logger.LogInformation("Evento recibido: {RoutingKey}. JSON: {Json}", routingKey, json);
+            // The payload carries patient data, so only the routing key and id are logged
+            _logger.LogInformation("Evento recibido: {RoutingKey} ({MessageId})", routingKey, ea.BasicProperties.MessageId);
 
             try
             {

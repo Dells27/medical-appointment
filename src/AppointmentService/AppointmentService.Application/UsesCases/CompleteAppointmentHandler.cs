@@ -27,15 +27,18 @@ namespace AppointmentService.Application.UsesCases.CompleteAppointmentHandler
                 throw new UnauthorizedAccessException("You cannot complete this appointment");
 
             appointment.Complete();
-            await _appointmentRepository.SaveChangesAsync ();
 
+            // Saved in the same transaction as the change (outbox)
             await _eventPublisher.PublishAsync("appointment.completed", new AppointmentCompletedEvent
             {
                 appointmentId = appointment.Id,
                 patientId = appointment.patientId,
                 doctorId = appointment.doctorId,
-                appointmentDate = appointment.appointmentDate
+                appointmentDate = appointment.appointmentDate,
+                patientName = appointment.patientName
             });
+
+            await _appointmentRepository.SaveChangesAsync ();
 
             return CreateAppointmentHandler.MapToResponse(appointment);
         }

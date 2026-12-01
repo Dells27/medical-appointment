@@ -1,8 +1,10 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NotificationService.Application.DTOs;
 using NotificationService.Application.UsesCases;
+using NotificationService.Infrastructure.Data;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using System.Text;
@@ -50,6 +52,10 @@ public class AppointmentEventsWorker : BackgroundService
         foreach (var routingKey in RoutingKeys)
             await channel.QueueBindAsync(Queue, Exchange, routingKey, cancellationToken: stoppingToken);
 
+        // At most 10 unacknowledged messages per instance: work is spread across replicas
+        // and one instance never hoards the whole queue in memory
+        await channel.BasicQosAsync(prefetchSize: 0, prefetchCount: 10, global: false, cancellationToken: stoppingToken);
+
         var consumer = new AsyncEventingBasicConsumer(channel);
 
         consumer.ReceivedAsync += async (_, ea) =>
@@ -63,6 +69,22 @@ public class AppointmentEventsWorker : BackgroundService
                 // Handlers are scoped (DbContext), so each message gets its own scope
                 using var scope = _scopeFactory.CreateScope();
                 var handler = scope.ServiceProvider.GetRequiredService<AppointmentNotificationsHandler>();
+
+                // Skip events we already handled (redelivery or outbox retry)
+                if (Guid.TryParse(ea.BasicProperties.MessageId, out var messageId))
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<NotificationDbContext>();
+                    if (await db.ProcessedMessages.AnyAsync(m => m.MessageId == messageId, stoppingToken))
+                    {
+                        _logger.LogInformation("Duplicate event {MessageId} ({RoutingKey}) skipped", messageId, routingKey);
+                        await channel.BasicAckAsync(ea.DeliveryTag, false);
+                        return;
+                    }
+
+                    // Same DbContext as the handler: the marker is saved by the handler's
+                    // SaveChanges, together with the notification logs
+                    db.ProcessedMessages.Add(new ProcessedMessage { MessageId = messageId, ProcessedAt = DateTime.UtcNow });
+                }
 
                 switch (routingKey)
                 {

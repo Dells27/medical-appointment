@@ -6,8 +6,6 @@ import { CalendarCheck, CalendarX, FileText, History, Search } from "lucide-reac
 import { useAppSelector } from "@/store/hooks";
 import { getMyAppointments } from "@/lib/api/appointments";
 import { useDoctorDirectory } from "@/hooks/use-doctor-directory";
-import { isActiveStatus } from "@/lib/appointment-status";
-import { dateKey, todayKey } from "@/lib/format";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import PageHeader from "@/components/shared/PageHeader";
@@ -25,17 +23,12 @@ export default function PatientDashboard() {
   const user = useAppSelector((state) => state.auth.user);
   const findDoctor = useDoctorDirectory();
 
-  const { data: appointments, isLoading, error } = useQuery({
-    queryKey: ["appointments"],
-    queryFn: getMyAppointments,
+  // Only the next 3 — the server filters and sorts
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["appointments", "list", "upcoming", "dashboard"],
+    queryFn: () => getMyAppointments({ scope: "upcoming", page: 1, pageSize: 3 }),
   });
-
-  const today = todayKey();
-  const upcoming = (appointments ?? [])
-    .filter((a) => isActiveStatus(a.status) && dateKey(a.appointmentDate) >= today)
-    .sort((a, b) =>
-      (dateKey(a.appointmentDate) + a.appointmentTime).localeCompare(dateKey(b.appointmentDate) + b.appointmentTime),
-    );
+  const upcoming = data?.items ?? [];
 
   return (
     <>
@@ -67,7 +60,7 @@ export default function PatientDashboard() {
         <CardContent className="space-y-3">
           {isLoading && <LoadingState />}
           {error && <ErrorState message={error.message} />}
-          {appointments && upcoming.length === 0 && (
+          {data && upcoming.length === 0 && (
             <EmptyState
               icon={CalendarX}
               title="No upcoming appointments"
@@ -79,7 +72,7 @@ export default function PatientDashboard() {
               }
             />
           )}
-          {upcoming.slice(0, 3).map((a) => (
+          {upcoming.map((a) => (
             <PatientAppointmentCard key={a.id} appointment={a} doctor={findDoctor(a.doctorId)} />
           ))}
         </CardContent>

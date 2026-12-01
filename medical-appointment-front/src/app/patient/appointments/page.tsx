@@ -1,36 +1,30 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CalendarX } from "lucide-react";
-import { getMyAppointments } from "@/lib/api/appointments";
+import { getMyAppointmentCounts, getMyAppointments } from "@/lib/api/appointments";
 import { useDoctorDirectory } from "@/hooks/use-doctor-directory";
-import { isActiveStatus } from "@/lib/appointment-status";
-import { dateKey, todayKey } from "@/lib/format";
-import type { Appointment } from "@/types/appointment";
+import type { PatientScope } from "@/types/appointment";
 import { buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import PageHeader from "@/components/shared/PageHeader";
+import PaginationBar from "@/components/shared/PaginationBar";
 import PatientAppointmentCard from "@/components/shared/PatientAppointmentCard";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/QueryState";
 
-const sortKey = (a: Appointment) => dateKey(a.appointmentDate) + a.appointmentTime;
+const TABS: { value: PatientScope; label: string; empty: string }[] = [
+  { value: "upcoming", label: "Upcoming", empty: "No upcoming appointments" },
+  { value: "history", label: "Past & cancelled", empty: "Nothing here yet" },
+];
 
 export default function MyAppointmentsPage() {
-  const findDoctor = useDoctorDirectory();
-
-  const { data: appointments, isLoading, error } = useQuery({
-    queryKey: ["appointments"],
-    queryFn: getMyAppointments,
+  // Tab badges come from one small counts request; each tab loads its own pages
+  const { data: counts } = useQuery({
+    queryKey: ["appointments", "counts"],
+    queryFn: getMyAppointmentCounts,
   });
-
-  const today = todayKey();
-  const upcoming = (appointments ?? [])
-    .filter((a) => isActiveStatus(a.status) && dateKey(a.appointmentDate) >= today)
-    .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
-  const past = (appointments ?? [])
-    .filter((a) => !upcoming.includes(a))
-    .sort((a, b) => sortKey(b).localeCompare(sortKey(a)));
 
   return (
     <>
@@ -43,38 +37,51 @@ export default function MyAppointmentsPage() {
         }
       />
 
-      {isLoading && <LoadingState label="Loading appointments..." />}
-      {error && <ErrorState message={error.message} />}
+      <Tabs defaultValue="upcoming">
+        <TabsList>
+          {TABS.map((t) => (
+            <TabsTrigger key={t.value} value={t.value}>
+              {t.label}
+              {counts && ` (${counts[t.value]})`}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-      {appointments && (
-        <Tabs defaultValue="upcoming">
-          <TabsList>
-            <TabsTrigger value="upcoming">Upcoming ({upcoming.length})</TabsTrigger>
-            <TabsTrigger value="past">Past & cancelled ({past.length})</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="upcoming" className="space-y-3 pt-4">
-            {upcoming.length === 0 && (
-              <EmptyState icon={CalendarX} title="No upcoming appointments" />
-            )}
-            {upcoming.map((a) => (
-              <PatientAppointmentCard key={a.id} appointment={a} doctor={findDoctor(a.doctorId)} />
-            ))}
+        {TABS.map((t) => (
+          <TabsContent key={t.value} value={t.value} className="space-y-3 pt-4">
+            <AppointmentList scope={t.value} emptyTitle={t.empty} />
           </TabsContent>
+        ))}
+      </Tabs>
+    </>
+  );
+}
 
-          <TabsContent value="past" className="space-y-3 pt-4">
-            {past.length === 0 && <EmptyState icon={CalendarX} title="Nothing here yet" />}
-            {past.map((a) => (
-              <PatientAppointmentCard
-                key={a.id}
-                appointment={a}
-                doctor={findDoctor(a.doctorId)}
-                allowCancel={false}
-              />
-            ))}
-          </TabsContent>
-        </Tabs>
-      )}
+function AppointmentList({ scope, emptyTitle }: { scope: PatientScope; emptyTitle: string }) {
+  const [page, setPage] = useState(1);
+  const findDoctor = useDoctorDirectory();
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["appointments", "list", scope, page],
+    queryFn: () => getMyAppointments({ scope, page }),
+    placeholderData: keepPreviousData, // keep the current page visible while the next one loads
+  });
+
+  if (isLoading) return <LoadingState label="Loading appointments..." />;
+  if (error) return <ErrorState message={error.message} />;
+  if (!data?.items.length) return <EmptyState icon={CalendarX} title={emptyTitle} />;
+
+  return (
+    <>
+      {data.items.map((a) => (
+        <PatientAppointmentCard
+          key={a.id}
+          appointment={a}
+          doctor={findDoctor(a.doctorId)}
+          allowCancel={scope === "upcoming"}
+        />
+      ))}
+      <PaginationBar data={data} page={page} onPageChange={setPage} />
     </>
   );
 }

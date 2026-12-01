@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight, Search, Users } from "lucide-react";
 import { getMyPatients } from "@/lib/api/appointments";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { formatDate, formatTime, initials } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import {
@@ -16,23 +17,21 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import PageHeader from "@/components/shared/PageHeader";
+import PaginationBar from "@/components/shared/PaginationBar";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/QueryState";
 
 export default function DoctorPatientsPage() {
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const term = useDebouncedValue(search.trim());
 
-  const { data: patients, isLoading, error } = useQuery({
-    queryKey: ["my-patients"],
-    queryFn: getMyPatients,
+  // Search (name or email), ordering and paging happen on the server
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["my-patients", term, page],
+    queryFn: () => getMyPatients({ search: term, page }),
+    placeholderData: keepPreviousData,
   });
-
-  const term = search.trim().toLowerCase();
-  const visible = (patients ?? []).filter(
-    (p) =>
-      !term ||
-      (p.patientName ?? "").toLowerCase().includes(term) ||
-      (p.patientEmail ?? "").toLowerCase().includes(term),
-  );
+  const visible = data?.items ?? [];
 
   return (
     <>
@@ -47,15 +46,22 @@ export default function DoctorPatientsPage() {
           className="pl-9"
           placeholder="Search by name or email"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1); // a new search starts on page 1
+          }}
           aria-label="Search patients"
         />
       </div>
 
       {isLoading && <LoadingState label="Loading patients..." />}
       {error && <ErrorState message={error.message} />}
-      {patients && visible.length === 0 && (
-        <EmptyState icon={Users} title="No patients yet" description="Patients appear here once they book with you." />
+      {data && visible.length === 0 && (
+        term ? (
+          <EmptyState icon={Users} title="No patients match your search" />
+        ) : (
+          <EmptyState icon={Users} title="No patients yet" description="Patients appear here once they book with you." />
+        )
       )}
 
       {visible.length > 0 && (
@@ -102,6 +108,8 @@ export default function DoctorPatientsPage() {
           </Table>
         </div>
       )}
+
+      <PaginationBar data={data} page={page} onPageChange={setPage} />
     </>
   );
 }

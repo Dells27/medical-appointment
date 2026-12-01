@@ -52,23 +52,42 @@ public class UploadDocumentHandler
         return await MapAsync(document);
     }
 
-    public async Task<List<MedicalDocumentResponse>> GetForPatient(Guid patientUserId)
+    // One page of documents, newest first. Download links are only signed for this page.
+    // uploadedBy: "Patient" | "Doctor" | null (all)
+    public async Task<PagedResult<MedicalDocumentResponse>> GetForPatient(Guid patientUserId, string? uploadedBy, PageRequest page)
     {
-        var patient = await _patientRepository.GetByUserIdAsync(patientUserId)
+        var role = NormalizeUploader(uploadedBy);
+        var patientId = await _patientRepository.GetIdByUserIdAsync(patientUserId)
             ?? throw new KeyNotFoundException("Patient profile not found");
 
+        var result = await _patientRepository.GetDocumentsPageAsync(patientId, role, page);
+
         var documents = new List<MedicalDocumentResponse>();
-        foreach (var document in patient.Document.OrderByDescending(d => d.uploadedAt))
+        foreach (var document in result.items)
             documents.Add(await MapAsync(document));
 
-        return documents;
+        return new PagedResult<MedicalDocumentResponse>
+        {
+            items = documents,
+            total = result.total,
+            page = result.page,
+            pageSize = result.pageSize
+        };
     }
 
-    public async Task<List<MedicalDocumentResponse>> GetForDoctor(Guid patientUserId)
+    public async Task<PagedResult<MedicalDocumentResponse>> GetForDoctor(Guid patientUserId, string? uploadedBy, PageRequest page)
     {
         await EnsureDoctorCanAccess(patientUserId);
-        return await GetForPatient(patientUserId);
+        return await GetForPatient(patientUserId, uploadedBy, page);
     }
+
+    private static string? NormalizeUploader(string? uploadedBy) => uploadedBy?.Trim().ToLowerInvariant() switch
+    {
+        null or "" or "all" => null,
+        "patient" => "Patient",
+        "doctor" => "Doctor",
+        _ => throw new ArgumentException("uploadedBy must be Patient, Doctor or all")
+    };
 
     public async Task EnsureDoctorCanAccess(Guid patientUserId)
     {

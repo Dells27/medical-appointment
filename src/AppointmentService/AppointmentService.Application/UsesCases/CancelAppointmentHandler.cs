@@ -33,12 +33,9 @@ public class CancelAppointmentHandler
 
         var byRole = appointment.IsDoctor(userId) ? "Doctor" : "Patient";
         appointment.Cancel(reason, byRole);
-        await _appointmentRepository.SaveChangesAsync();
 
-        var cacheKey = CreateAppointmentHandler.SlotCacheKey(appointment.doctorId, appointment.appointmentDate, appointment.appointmentTime);
-        await _cacheService.RemoveAsync (cacheKey);
-
-        // The Notification Service tells the other party
+        // The Notification Service tells the other party. The event is saved in the
+        // same transaction as the cancellation (outbox) and delivered afterwards.
         var doctor = await _doctorLookup.TryGetAsync(appointment.doctorId);
         await _eventPublisher.PublishAsync("appointment.cancelled", new AppointmentCancelledEvent
         {
@@ -54,6 +51,11 @@ public class CancelAppointmentHandler
             doctorEmail = doctor?.Email ?? string.Empty,
             doctorName = doctor?.Name ?? string.Empty
         });
+
+        await _appointmentRepository.SaveChangesAsync();
+
+        var cacheKey = CreateAppointmentHandler.SlotCacheKey(appointment.doctorId, appointment.appointmentDate, appointment.appointmentTime);
+        await _cacheService.RemoveAsync (cacheKey);
 
         return CreateAppointmentHandler.MapToResponse (appointment);
     }

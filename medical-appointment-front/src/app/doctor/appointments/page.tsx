@@ -1,56 +1,41 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CalendarX, Search } from "lucide-react";
-import { getMySchedule } from "@/lib/api/appointments";
-import { isActiveStatus } from "@/lib/appointment-status";
-import { dateKey, todayKey } from "@/lib/format";
-import type { Appointment } from "@/types/appointment";
+import { getMySchedule, getMyScheduleCounts } from "@/lib/api/appointments";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import type { DoctorScope } from "@/types/appointment";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import PageHeader from "@/components/shared/PageHeader";
 import DoctorAppointmentCard from "@/components/shared/DoctorAppointmentCard";
+import PaginationBar from "@/components/shared/PaginationBar";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/QueryState";
 
-const sortKey = (a: Appointment) => dateKey(a.appointmentDate) + a.appointmentTime;
+// Same rules as before, now applied by the server (see AppointmentListScope):
+// "past" also holds active appointments whose day has passed — they still need
+// to be completed (or cancelled).
+const TABS: { value: DoctorScope; label: string }[] = [
+  { value: "pending", label: "Pending confirmation" },
+  { value: "upcoming", label: "Upcoming" },
+  { value: "past", label: "Past" },
+  { value: "cancelled", label: "Cancelled" },
+];
 
 export default function DoctorAppointmentsPage() {
   const [search, setSearch] = useState("");
+  const term = useDebouncedValue(search.trim());
+  const [tab, setTab] = useState<DoctorScope | null>(null);
 
-  const { data: appointments, isLoading, error } = useQuery({
-    queryKey: ["schedule"],
-    queryFn: getMySchedule,
+  const { data: counts, isLoading, error } = useQuery({
+    queryKey: ["schedule", "counts", term],
+    queryFn: () => getMyScheduleCounts(term),
+    placeholderData: keepPreviousData,
   });
 
-  const today = todayKey();
-  const term = search.trim().toLowerCase();
-  const filtered = (appointments ?? []).filter(
-    (a) => !term || (a.patientName ?? "").toLowerCase().includes(term),
-  );
-
-  const asc = (list: Appointment[]) => [...list].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
-  const desc = (list: Appointment[]) => [...list].sort((a, b) => sortKey(b).localeCompare(sortKey(a)));
-
-  const groups = {
-    pending: asc(filtered.filter((a) => a.status === "Scheduled" && dateKey(a.appointmentDate) >= today)),
-    upcoming: asc(filtered.filter((a) => isActiveStatus(a.status) && dateKey(a.appointmentDate) >= today)),
-    // Active appointments whose day has passed still need to be completed (or cancelled)
-    past: desc(
-      filtered.filter(
-        (a) => a.status === "Completed" || a.status === "NoShow" ||
-          (isActiveStatus(a.status) && dateKey(a.appointmentDate) < today),
-      ),
-    ),
-    cancelled: desc(filtered.filter((a) => a.status === "Cancelled")),
-  };
-
-  const tabs = [
-    { value: "pending", label: "Pending confirmation", items: groups.pending },
-    { value: "upcoming", label: "Upcoming", items: groups.upcoming },
-    { value: "past", label: "Past", items: groups.past },
-    { value: "cancelled", label: "Cancelled", items: groups.cancelled },
-  ];
+  // Until the doctor picks a tab, open "pending" when something waits for confirmation
+  const activeTab = tab ?? (counts && counts.pending > 0 ? "pending" : "upcoming");
 
   return (
     <>
@@ -73,25 +58,46 @@ export default function DoctorAppointmentsPage() {
       {isLoading && <LoadingState label="Loading appointments..." />}
       {error && <ErrorState message={error.message} />}
 
-      {appointments && (
-        <Tabs defaultValue={groups.pending.length > 0 ? "pending" : "upcoming"}>
+      {counts && (
+        <Tabs value={activeTab} onValueChange={(value) => setTab(value as DoctorScope)}>
           <TabsList className="flex-wrap">
-            {tabs.map((t) => (
+            {TABS.map((t) => (
               <TabsTrigger key={t.value} value={t.value}>
-                {t.label} ({t.items.length})
+                {t.label} ({counts[t.value]})
               </TabsTrigger>
             ))}
           </TabsList>
-          {tabs.map((t) => (
+          {TABS.map((t) => (
             <TabsContent key={t.value} value={t.value} className="space-y-3 pt-4">
-              {t.items.length === 0 && <EmptyState icon={CalendarX} title="No appointments" />}
-              {t.items.map((a) => (
-                <DoctorAppointmentCard key={a.id} appointment={a} />
-              ))}
+              {/* key: a new search starts again on page 1 */}
+              <ScheduleList key={term} scope={t.value} search={term} />
             </TabsContent>
           ))}
         </Tabs>
       )}
+    </>
+  );
+}
+
+function ScheduleList({ scope, search }: { scope: DoctorScope; search: string }) {
+  const [page, setPage] = useState(1);
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["schedule", "list", scope, search, page],
+    queryFn: () => getMySchedule({ scope, search, page }),
+    placeholderData: keepPreviousData,
+  });
+
+  if (isLoading) return <LoadingState label="Loading appointments..." />;
+  if (error) return <ErrorState message={error.message} />;
+  if (!data?.items.length) return <EmptyState icon={CalendarX} title="No appointments" />;
+
+  return (
+    <>
+      {data.items.map((a) => (
+        <DoctorAppointmentCard key={a.id} appointment={a} />
+      ))}
+      <PaginationBar data={data} page={page} onPageChange={setPage} />
     </>
   );
 }

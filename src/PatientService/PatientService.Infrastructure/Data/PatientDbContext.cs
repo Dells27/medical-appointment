@@ -55,6 +55,9 @@ namespace PatientService.Infrastructure.Data
 
                 entity.Property(d => d.id).HasColumnName("id");
                 entity.Property(d => d.patientId).HasColumnName("patient_id");
+
+                // The paginated document list filters by patient and sorts by upload date
+                entity.HasIndex(d => new { d.patientId, d.uploadedAt });
                 entity.Property(d => d.fileName).HasColumnName("file_name").IsRequired();
                 entity.Property(d => d.fileKey).HasColumnName("file_key").IsRequired();
                 entity.Property(d => d.fileType).HasColumnName("file_type").IsRequired();

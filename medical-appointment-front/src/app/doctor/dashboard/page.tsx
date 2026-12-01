@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarCheck, CalendarClock, Hourglass, Users, XCircle } from "lucide-react";
 import { useAppSelector } from "@/store/hooks";
-import { getMySchedule, getMyStats } from "@/lib/api/appointments";
+import { getMySchedule, getMyStats, getScheduleRange } from "@/lib/api/appointments";
 import { isActiveStatus } from "@/lib/appointment-status";
-import { dateKey, todayKey } from "@/lib/format";
+import { todayKey } from "@/lib/format";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import PageHeader from "@/components/shared/PageHeader";
@@ -47,24 +47,21 @@ export default function DoctorDashboard() {
     queryFn: getMyStats,
   });
 
-  const { data: appointments, isLoading } = useQuery({
-    queryKey: ["schedule"],
-    queryFn: getMySchedule,
-  });
-
   const today = todayKey();
-  const byTime = (a: { appointmentTime: string }, b: { appointmentTime: string }) =>
-    a.appointmentTime.localeCompare(b.appointmentTime);
 
-  const todays = (appointments ?? [])
-    .filter((a) => isActiveStatus(a.status) && dateKey(a.appointmentDate) === today)
-    .sort(byTime);
+  // Only today's appointments (already sorted by time on the server)
+  const { data: todaysAll, isLoading } = useQuery({
+    queryKey: ["schedule", "range", today, today],
+    queryFn: () => getScheduleRange(today, today),
+  });
+  const todays = (todaysAll ?? []).filter((a) => isActiveStatus(a.status));
 
-  const pending = (appointments ?? [])
-    .filter((a) => a.status === "Scheduled" && dateKey(a.appointmentDate) >= today)
-    .sort((a, b) =>
-      (dateKey(a.appointmentDate) + a.appointmentTime).localeCompare(dateKey(b.appointmentDate) + b.appointmentTime),
-    );
+  // The 5 oldest requests still waiting for confirmation
+  const { data: pendingPage } = useQuery({
+    queryKey: ["schedule", "list", "pending", "dashboard"],
+    queryFn: () => getMySchedule({ scope: "pending", page: 1, pageSize: 5 }),
+  });
+  const pending = pendingPage?.items ?? [];
 
   return (
     <>
@@ -114,7 +111,7 @@ export default function DoctorDashboard() {
           </CardHeader>
           <CardContent className="space-y-2">
             {isLoading && <LoadingState />}
-            {appointments && todays.length === 0 && (
+            {todaysAll && todays.length === 0 && (
               <p className="text-sm text-muted-foreground">No appointments today.</p>
             )}
             {todays.map((a) => (
@@ -138,10 +135,10 @@ export default function DoctorDashboard() {
             All appointments
           </Link>
         </div>
-        {appointments && pending.length === 0 && (
+        {pendingPage && pending.length === 0 && (
           <EmptyState icon={CalendarCheck} title="You're all caught up" description="No appointments waiting for confirmation." />
         )}
-        {pending.slice(0, 5).map((a) => (
+        {pending.map((a) => (
           <DoctorAppointmentCard key={a.id} appointment={a} />
         ))}
       </section>

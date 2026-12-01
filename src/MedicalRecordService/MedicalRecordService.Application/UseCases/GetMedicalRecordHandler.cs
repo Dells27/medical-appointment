@@ -13,10 +13,10 @@ public class GetMedicalRecordsHandler
         _repository = repository;
     }
 
-    public async Task<List<MedicalRecordResponse>> HandleByPatient(Guid patientId)
+    public async Task<PagedResult<MedicalRecordResponse>> HandleByPatient(Guid patientId, PageRequest page)
     {
-        var records = await _repository.GetByPatientIdAsync(patientId);
-        return records.Select(r => FillNotesHandler.MapToResponse(r)).ToList();
+        var records = await _repository.GetByPatientIdAsync(patientId, page);
+        return records.Map(FillNotesHandler.MapToResponse);
     }
 
     // Only the patient of the record or the doctor who wrote it can read it

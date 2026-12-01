@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -6,6 +7,8 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
+using RedisRateLimiting;
+using StackExchange.Redis;
 using Yarp.ReverseProxy.Transforms;
 
 const string AuthCookieName = "medic_token";
@@ -45,24 +48,44 @@ var authPermitLimit = rateLimits.GetValue("AuthPermitLimit", 10);
 static string ClientKey(HttpContext context) =>
     context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
+// With Redis configured the counters are shared, so the limit holds across every
+// gateway replica. Without it (local dev) each instance counts in memory.
+var redisConnectionString = builder.Configuration["Redis:ConnectionString"];
+IConnectionMultiplexer? redis = null;
+if (!string.IsNullOrWhiteSpace(redisConnectionString))
+{
+    var redisOptions = ConfigurationOptions.Parse(redisConnectionString);
+    redisOptions.AbortOnConnectFail = false; // keep retrying in the background instead of crashing at startup
+    redis = ConnectionMultiplexer.Connect(redisOptions);
+    builder.Services.AddSingleton(redis);
+}
+
+RateLimitPartition<string> FixedWindow(string policy, HttpContext context, int permitLimit)
+{
+    var key = $"{policy}:{ClientKey(context)}";
+    var window = TimeSpan.FromMinutes(1);
+
+    return redis is not null
+        ? RedisRateLimitPartition.GetFixedWindowRateLimiter(key, _ => new RedisFixedWindowRateLimiterOptions
+        {
+            ConnectionMultiplexerFactory = () => redis,
+            PermitLimit = permitLimit,
+            Window = window
+        })
+        : RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permitLimit,
+            Window = window,
+            QueueLimit = 0
+        });
+}
+
 builder.Services.AddRateLimiter(options =>
 {
-    options.AddPolicy("global", context =>
-        RateLimitPartition.GetFixedWindowLimiter(ClientKey(context), _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = globalPermitLimit,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0
-        }));
+    options.AddPolicy("global", context => FixedWindow("global", context, globalPermitLimit));
 
     // Stricter policy for auth endpoints — slows down brute-force login attempts
-    options.AddPolicy("auth", context =>
-        RateLimitPartition.GetFixedWindowLimiter(ClientKey(context), _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = authPermitLimit,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0
-        }));
+    options.AddPolicy("auth", context => FixedWindow("auth", context, authPermitLimit));
 
     options.OnRejected = async (context, token) =>
     {
@@ -79,6 +102,14 @@ builder.Services.AddRateLimiter(options =>
 //    Routes opt in/out via "AuthorizationPolicy" ("default" / "anonymous").
 // ============================================================
 var jwt = builder.Configuration.GetSection("Jwt");
+// RS256: tokens are signed by AuthService with its RSA private key. This service
+// only holds the public key, so it can validate tokens but never issue them.
+var jwtPublicKey = builder.Configuration["Jwt:PublicKey"];
+if (string.IsNullOrWhiteSpace(jwtPublicKey))
+    throw new InvalidOperationException("Missing configuration: Jwt:PublicKey (base64 RSA public key, see README)");
+var jwtRsa = RSA.Create();
+jwtRsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(jwtPublicKey), out _);
+var jwtSigningKey = new RsaSecurityKey(jwtRsa);
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -91,7 +122,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             ValidIssuer = jwt["Issuer"],
             ValidAudience = jwt["Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt["Secret"]!))
+            IssuerSigningKey = jwtSigningKey,
+            ValidAlgorithms = new[] { SecurityAlgorithms.RsaSha256 }
         };
 
         // Read the token from the httpOnly cookie when there is no Authorization header

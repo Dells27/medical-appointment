@@ -23,6 +23,7 @@ public class MedicalRecordDbContext : DbContext
             entity.Property(m => m.appointmentId).HasColumnName("appointment_id");
             entity.Property(m => m.patientId).HasColumnName("patient_id");
             entity.Property(m => m.doctorId).HasColumnName("doctor_id");
+            entity.Property(m => m.patientName).HasColumnName("patient_name").HasMaxLength(255);
             entity.Property(m => m.appointmentDate).HasColumnName("appointment_date");
             entity.Property(m => m.diagnosis).HasColumnName("diagnosis");
             entity.Property(m => m.treatment).HasColumnName("treatment");
@@ -33,6 +34,7 @@ public class MedicalRecordDbContext : DbContext
 
             entity.HasIndex(m => m.appointmentId).IsUnique();
             entity.HasIndex(m => m.patientId);
+            entity.HasIndex(m => m.doctorId); // the doctor's paginated consultation list
         });
 
         modelBuilder.Entity<MedicalBackground>(entity =>

@@ -1,30 +1,36 @@
 "use client";
 
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { NotebookPen } from "lucide-react";
-import { getMyConsultations } from "@/lib/api/medical-record";
-import { getMySchedule } from "@/lib/api/appointments";
+import { getMyConsultations, getPendingNotesCount } from "@/lib/api/medical-record";
 import { formatDate } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import PageHeader from "@/components/shared/PageHeader";
 import NotesDialog from "@/components/shared/NotesDialog";
+import PaginationBar from "@/components/shared/PaginationBar";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/QueryState";
 
 // Every consultation the doctor attended, newest first, with its clinical notes
 export default function ConsultationsPage() {
-  const { data: records, isLoading, error } = useQuery({
-    queryKey: ["consultations"],
-    queryFn: getMyConsultations,
+  const [page, setPage] = useState(1);
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["consultations", "list", page],
+    queryFn: () => getMyConsultations({ page }),
+    placeholderData: keepPreviousData,
   });
+  const records = data?.items;
 
-  // Appointments carry the patient's name; records only have ids
-  const { data: appointments } = useQuery({ queryKey: ["schedule"], queryFn: getMySchedule });
-  const appointmentById = new Map((appointments ?? []).map((a) => [a.id, a]));
-
-  const pending = records?.filter((r) => !r.isCompleted).length ?? 0;
+  // Counted on the server: the list only holds one page
+  const { data: pendingCount } = useQuery({
+    queryKey: ["consultations", "pending-count"],
+    queryFn: getPendingNotesCount,
+  });
+  const pending = pendingCount?.pending ?? 0;
 
   return (
     <>
@@ -49,13 +55,19 @@ export default function ConsultationsPage() {
 
       <div className="space-y-3">
         {records?.map((record) => {
-          const appointment = appointmentById.get(record.appointmentId);
+          // The record carries everything the notes dialog needs
+          const appointment = {
+            id: record.appointmentId,
+            patientId: record.patientId,
+            patientName: record.patientName,
+            appointmentDate: record.appointmentDate,
+          };
           return (
             <Card key={record.id}>
               <CardContent className="space-y-3 pt-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="font-medium">{appointment?.patientName ?? "Patient"}</p>
+                    <p className="font-medium">{record.patientName ?? "Patient"}</p>
                     <p className="text-sm text-muted-foreground">{formatDate(record.appointmentDate)}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -64,7 +76,7 @@ export default function ConsultationsPage() {
                     ) : (
                       <Badge variant="outline">Notes pending</Badge>
                     )}
-                    {appointment && <NotesDialog appointment={appointment} />}
+                    <NotesDialog appointment={appointment} />
                     <Link
                       href={`/doctor/patients/${record.patientId}`}
                       className={buttonVariants({ variant: "ghost", size: "sm" })}
@@ -83,6 +95,8 @@ export default function ConsultationsPage() {
           );
         })}
       </div>
+
+      <PaginationBar data={data} page={page} onPageChange={setPage} />
     </>
   );
 }

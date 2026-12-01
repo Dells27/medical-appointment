@@ -16,9 +16,12 @@ namespace AuthService.Infrastructure.Services
         private readonly IConfiguration _configuration;
         private const int ExpirationHours = 24;
 
-        public JwtService (IConfiguration configuration)
+        private readonly JwtKeyProvider _keys;
+
+        public JwtService (IConfiguration configuration, JwtKeyProvider keys)
         {
             _configuration = configuration;
+            _keys = keys;
         }
  
 
@@ -34,13 +37,8 @@ namespace AuthService.Infrastructure.Services
             };
 
 
-            var key = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(_configuration["Jwt:Secret"]!
-                ));
-
-
-            var credentials = new SigningCredentials (key, SecurityAlgorithms.HmacSha256);
-
+            // RS256: signed with AuthService's RSA private key
+            var credentials = _keys.SigningCredentials;
 
             var token = new JwtSecurityToken(
                 issuer: _configuration["Jwt:Issuer"],

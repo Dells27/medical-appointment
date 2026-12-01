@@ -3,6 +3,7 @@ export interface MedicalRecord {
   appointmentId: string;
   patientId: string;
   doctorId: string;
+  patientName?: string | null; // null for records created before this field existed
   appointmentDate: string;
   diagnosis?: string | null;
   treatment?: string | null;

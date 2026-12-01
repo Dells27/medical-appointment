@@ -66,12 +66,13 @@ namespace PatientService.API.Controllers
             return Ok(await _patientHandler.UpdateAsync(User.GetUserId(), request));
         }
 
-        // GET /api/patients/documents — own documents plus the ones issued by doctors
+        // GET /api/patients/documents?uploadedBy=Patient|Doctor&page=&pageSize= — own documents plus the ones issued by doctors
+        // Paginated (max 100 per page), newest first: { items, total, page, pageSize }
         [HttpGet("documents")]
         [Authorize(Roles = "Patient")]
-        public async Task<IActionResult> GetMyDocuments()
+        public async Task<IActionResult> GetMyDocuments([FromQuery] string? uploadedBy, [FromQuery] int? page, [FromQuery] int? pageSize)
         {
-            return Ok(await _documentHandler.GetForPatient(User.GetUserId()));
+            return Ok(await _documentHandler.GetForPatient(User.GetUserId(), uploadedBy, new PageRequest(page, pageSize)));
         }
 
         // POST /api/patients/documents?documentType=LabResult — the patient shares a document
@@ -98,12 +99,12 @@ namespace PatientService.API.Controllers
             return Ok(await _patientHandler.GetForDoctor(patientUserId, _appointments));
         }
 
-        // GET /api/patients/{patientUserId}/documents
+        // GET /api/patients/{patientUserId}/documents?uploadedBy=Patient|Doctor&page=&pageSize=
         [HttpGet("{patientUserId:guid}/documents")]
         [Authorize(Roles = "Doctor")]
-        public async Task<IActionResult> GetPatientDocuments(Guid patientUserId)
+        public async Task<IActionResult> GetPatientDocuments(Guid patientUserId, [FromQuery] string? uploadedBy, [FromQuery] int? page, [FromQuery] int? pageSize)
         {
-            return Ok(await _documentHandler.GetForDoctor(patientUserId));
+            return Ok(await _documentHandler.GetForDoctor(patientUserId, uploadedBy, new PageRequest(page, pageSize)));
         }
 
         // POST /api/patients/{patientUserId}/documents?documentType=Prescription&appointmentId=

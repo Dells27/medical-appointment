@@ -96,20 +96,50 @@ public class AppointmentController : ControllerBase
         return Ok(await _getHandler.HandleById(id, User.GetUserId()));
     }
 
-    // GET /api/appointments/my-appointments — the authenticated patient's appointments
+    // Lists are paginated: ?page=1&pageSize=20 (max 100) → { items, total, page, pageSize }.
+    // "scope" picks the tab (see AppointmentListScope); "today" is the browser's date (yyyy-MM-dd).
+
+    // GET /api/appointments/my-appointments?scope=upcoming|history&today=&page=&pageSize=
     [HttpGet("my-appointments")]
     [Authorize(Roles = "Patient")]
-    public async Task<IActionResult> GetMyAppointments()
+    public async Task<IActionResult> GetMyAppointments(
+        [FromQuery] string? scope, [FromQuery] DateOnly? today, [FromQuery] int? page, [FromQuery] int? pageSize)
     {
-        return Ok(await _getHandler.HandleByPatient(User.GetUserId()));
+        return Ok(await _getHandler.HandleByPatient(User.GetUserId(), scope, today, new PageRequest(page, pageSize)));
     }
 
-    // GET /api/appointments/my-schedule — the authenticated doctor's appointments
+    // GET /api/appointments/my-appointments/counts?today=
+    [HttpGet("my-appointments/counts")]
+    [Authorize(Roles = "Patient")]
+    public async Task<IActionResult> GetMyAppointmentCounts([FromQuery] DateOnly? today)
+    {
+        return Ok(await _getHandler.HandleCounts(User.GetUserId(), isDoctor: false, today, search: null));
+    }
+
+    // GET /api/appointments/my-schedule?scope=pending|upcoming|past|cancelled&search=&today=&page=&pageSize=
     [HttpGet("my-schedule")]
     [Authorize(Roles = "Doctor")]
-    public async Task<IActionResult> GetMySchedule()
+    public async Task<IActionResult> GetMySchedule(
+        [FromQuery] string? scope, [FromQuery] DateOnly? today, [FromQuery] string? search,
+        [FromQuery] int? page, [FromQuery] int? pageSize)
     {
-        return Ok(await _getHandler.HandleByDoctor(User.GetUserId()));
+        return Ok(await _getHandler.HandleByDoctor(User.GetUserId(), scope, today, search, new PageRequest(page, pageSize)));
+    }
+
+    // GET /api/appointments/my-schedule/counts?today=&search=
+    [HttpGet("my-schedule/counts")]
+    [Authorize(Roles = "Doctor")]
+    public async Task<IActionResult> GetMyScheduleCounts([FromQuery] DateOnly? today, [FromQuery] string? search)
+    {
+        return Ok(await _getHandler.HandleCounts(User.GetUserId(), isDoctor: true, today, search));
+    }
+
+    // GET /api/appointments/my-schedule/range?from=2026-12-01&to=2026-12-07 — not paginated (max 62 days)
+    [HttpGet("my-schedule/range")]
+    [Authorize(Roles = "Doctor")]
+    public async Task<IActionResult> GetMyScheduleRange([FromQuery] DateOnly from, [FromQuery] DateOnly to)
+    {
+        return Ok(await _getHandler.HandleDoctorRange(User.GetUserId(), from, to));
     }
 
     // ============================================================
@@ -152,20 +182,20 @@ public class AppointmentController : ControllerBase
     // Doctor: patients and statistics
     // ============================================================
 
-    // GET /api/appointments/my-patients
+    // GET /api/appointments/my-patients?search=&page=&pageSize= — ordered by name
     [HttpGet("my-patients")]
     [Authorize(Roles = "Doctor")]
-    public async Task<IActionResult> GetMyPatients()
+    public async Task<IActionResult> GetMyPatients([FromQuery] string? search, [FromQuery] int? page, [FromQuery] int? pageSize)
     {
-        return Ok(await _patientsHandler.GetMyPatients(User.GetUserId()));
+        return Ok(await _patientsHandler.GetMyPatients(User.GetUserId(), search, new PageRequest(page, pageSize)));
     }
 
-    // GET /api/appointments/my-patients/{patientId}/appointments
+    // GET /api/appointments/my-patients/{patientId}/appointments?page=&pageSize= — newest first
     [HttpGet("my-patients/{patientId:guid}/appointments")]
     [Authorize(Roles = "Doctor")]
-    public async Task<IActionResult> GetAppointmentsWithPatient(Guid patientId)
+    public async Task<IActionResult> GetAppointmentsWithPatient(Guid patientId, [FromQuery] int? page, [FromQuery] int? pageSize)
     {
-        return Ok(await _patientsHandler.GetAppointmentsWithPatient(User.GetUserId(), patientId));
+        return Ok(await _patientsHandler.GetAppointmentsWithPatient(User.GetUserId(), patientId, new PageRequest(page, pageSize)));
     }
 
     // GET /api/appointments/relationship/{patientId} — used by other services before

@@ -89,7 +89,7 @@ namespace PatientService.Infrastructure.Migrations
 
                     b.HasKey("id");
 
-                    b.HasIndex("patientId");
+                    b.HasIndex("patientId", "uploadedAt");
 
                     b.ToTable("medical_documents", (string)null);
                 });

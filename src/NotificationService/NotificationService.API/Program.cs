@@ -66,6 +66,9 @@ var app = builder.Build();
 // ============================================================
 // 6. MIGRACIONES AUTOMÁTICAS
 // ============================================================
+// Development migrates on startup. Production runs an EF migration bundle once per
+// deploy (see README) so several replicas never race to migrate the same database.
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue("Database:MigrateOnStartup", false))
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<NotificationDbContext>();

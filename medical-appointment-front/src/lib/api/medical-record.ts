@@ -1,4 +1,5 @@
-import { apiGet, apiPut } from "./client";
+import { apiGet, apiPut, withQuery } from "./client";
+import type { Paged, PageParams } from "@/types/paging";
 import type {
   FillNotesInput,
   MedicalBackground,
@@ -16,16 +17,25 @@ export function fillNotes(recordId: string, input: FillNotesInput) {
   return apiPut<MedicalRecord>(`/api/medical-records/${recordId}/notes`, input);
 }
 
-export function getMyHistory() {
-  return apiGet<MedicalRecord[]>("/api/medical-records/my-history");
+// Paginated, newest consultation first
+
+export function getMyHistory({ page, pageSize }: PageParams) {
+  return apiGet<Paged<MedicalRecord>>(withQuery("/api/medical-records/my-history", { page, pageSize }));
 }
 
-export function getMyConsultations() {
-  return apiGet<MedicalRecord[]>("/api/medical-records/my-consultations");
+export function getMyConsultations({ page, pageSize }: PageParams) {
+  return apiGet<Paged<MedicalRecord>>(withQuery("/api/medical-records/my-consultations", { page, pageSize }));
 }
 
-export function getPatientHistory(patientId: string) {
-  return apiGet<MedicalRecord[]>(`/api/medical-records/patient/${patientId}`);
+/** How many of the doctor's consultations still need clinical notes */
+export function getPendingNotesCount() {
+  return apiGet<{ pending: number }>("/api/medical-records/my-consultations/pending-count");
+}
+
+export function getPatientHistory(patientId: string, { page, pageSize }: PageParams) {
+  return apiGet<Paged<MedicalRecord>>(
+    withQuery(`/api/medical-records/patient/${patientId}`, { page, pageSize }),
+  );
 }
 
 // ---------- Medical background ----------

@@ -13,6 +13,7 @@ public class AppointmentCompletedEvent
         public Guid patientId { get; set; }
         public Guid doctorId { get; set; }
         public DateTime appointmentDate { get; set; }
+        public string? patientName { get; set; }
     }
 
     // Request para que el médico llene las notas clínicas
@@ -55,6 +56,7 @@ public class AppointmentCompletedEvent
         public Guid appointmentId { get; set; }
         public Guid patientId { get; set; }
         public Guid doctorId { get; set; }
+        public string? patientName { get; set; }
         public DateTime appointmentDate { get; set; }
         public string? diagnosis { get; set; }
         public string? treatment { get; set; }
